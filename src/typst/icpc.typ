@@ -64,6 +64,25 @@
   ),
 )
 
+// Unicode sub/superscript characters (M₁₁, x²) are missing from Latin Modern,
+// so runs of them are typeset with `sub` / `super` in the current font instead.
+#let sub-chars = (
+  "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+  "₊": "+", "₋": "−", "₌": "=", "₍": "(", "₎": ")",
+  "ₐ": "a", "ₑ": "e", "ₒ": "o", "ₓ": "x", "ₔ": "ə", "ₕ": "h", "ₖ": "k", "ₗ": "l", "ₘ": "m",
+  "ₙ": "n", "ₚ": "p", "ₛ": "s", "ₜ": "t", "ᵢ": "i", "ⱼ": "j", "ᵣ": "r", "ᵤ": "u", "ᵥ": "v",
+)
+#let super-chars = (
+  "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+  "⁺": "+", "⁻": "−", "⁼": "=", "⁽": "(", "⁾": ")", "ⁿ": "n", "ⁱ": "i",
+)
+#let script-run(chars) = "[" + chars.keys().join() + "]+"
+#let unicode-scripts(body) = {
+  show regex(script-run(sub-chars)): it => sub(it.text.clusters().map(c => sub-chars.at(c, default: c)).join())
+  show regex(script-run(super-chars)): it => super(it.text.clusters().map(c => super-chars.at(c, default: c)).join())
+  body
+}
+
 #let maybe-include(path) = if path != none { include path }
 
 #let sample-text(s) = if s == "" { v(0.6em) } else { raw(s, block: true) }
@@ -269,6 +288,7 @@
   let has-header-image = c.headerImage != none
 
   set document(title: c.title)
+  show: unicode-scripts
   set text(
     font: serif,
     size: c.fontSize * 1pt,

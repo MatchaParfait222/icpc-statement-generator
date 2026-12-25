@@ -61,6 +61,31 @@ export function fixAbsBars(tex: string): string {
   return out + tex.slice(last);
 }
 
+const SUB: Record<string, string> = {
+  "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+  "₊": "+", "₋": "-", "₌": "=", "₍": "(", "₎": ")", "ₐ": "a", "ₑ": "e", "ₒ": "o", "ₓ": "x",
+  "ₕ": "h", "ₖ": "k", "ₗ": "l", "ₘ": "m", "ₙ": "n", "ₚ": "p", "ₛ": "s", "ₜ": "t", "ᵢ": "i", "ⱼ": "j",
+  "ᵣ": "r", "ᵤ": "u", "ᵥ": "v",
+};
+const SUP: Record<string, string> = {
+  "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+  "⁺": "+", "⁻": "-", "⁼": "=", "⁽": "(", "⁾": ")", "ⁿ": "n", "ⁱ": "i",
+};
+const SUB_RE = new RegExp(`[${Object.keys(SUB).join("")}]+`, "gu");
+const SUP_RE = new RegExp(`[${Object.keys(SUP).join("")}]+`, "gu");
+
+/** `M₁₁` / `x²` inside a formula -> `M_{11}` / `x^{2}` (the math font has no such glyphs). */
+export function unicodeScriptsToTex(tex: string): string {
+  return tex
+    .replace(SUB_RE, (r) => "_{" + [...r].map((c) => SUB[c]).join("") + "}")
+    .replace(SUP_RE, (r) => "^{" + [...r].map((c) => SUP[c]).join("") + "}");
+}
+
+/** Preprocess LaTeX before handing it to MiTeX. */
+function tex(s: string): string {
+  return fixAbsBars(unicodeScriptsToTex(s));
+}
+
 interface Ctx {
   opts: ConvertOptions;
   warnings: string[];
@@ -84,7 +109,7 @@ function inline(node: PhrasingContent, ctx: Ctx): string {
     case "inlineCode":
       return `#md-code(${typstString(node.value)});`;
     case "inlineMath":
-      return `#mi(${typstString(fixAbsBars(node.value))});`;
+      return `#mi(${typstString(tex(node.value))});`;
     case "break":
       return "#linebreak();";
     case "link":
@@ -185,11 +210,11 @@ function block(node: RootContent, ctx: Ctx): string {
     case "code": {
       const lang = (node.lang ?? "").trim();
       if (lang === "typst-render" || lang === "typ-render") return node.value;
-      if (lang === "math" || lang === "latex-math") return `#mitex(${typstString(fixAbsBars(node.value))})`;
+      if (lang === "math" || lang === "latex-math") return `#mitex(${typstString(tex(node.value))})`;
       return `#md-codeblock(${typstString(node.value)}, lang: ${lang ? typstString(lang) : "none"})`;
     }
     case "math":
-      return `#mitex(${typstString(fixAbsBars(node.value))})`;
+      return `#mitex(${typstString(tex(node.value))})`;
     case "table": {
       const cols = Math.max(...node.children.map((r) => r.children.length));
       const align = (node.align ?? []).concat(Array(cols).fill(null)).slice(0, cols);
