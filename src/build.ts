@@ -6,7 +6,7 @@
 // Shared by the browser worker and the Node test script.
 
 import { markdownToTypst } from "./markdown.ts";
-import type { ContestDoc, Lang, Problem, StyleName } from "./types.ts";
+import type { ContestDoc, Lang, Problem } from "./types.ts";
 import { problemLetter } from "./types.ts";
 
 export interface BuildOutput {
@@ -16,6 +16,8 @@ export interface BuildOutput {
   images: string[];
   warnings: string[];
   needsCJK: boolean;
+  /** Font groups the worker must load: "lm" (always), "times", "cjk". */
+  fontGroups: string[];
 }
 
 const HEADER = '#import "/template/md.typ": *\n';
@@ -30,23 +32,23 @@ function isNumber(s: string): boolean {
   return /^\s*\d+(\.\d+)?\s*$/.test(s);
 }
 
-/** "1" -> "1 second" / "1s" / "1 秒", anything else is kept verbatim. */
-export function formatTime(v: string, style: StyleName, lang: Lang): string {
+/** "1" -> "1 second" / "1s" (short) / "1 秒", anything else is kept verbatim. */
+export function formatTime(v: string, short: boolean, lang: Lang): string {
   const t = v.trim();
   if (!isNumber(t)) return t;
   const n = Number(t);
   if (lang === "zh") return `${n} 秒`;
-  if (style === "modern") return `${n}s`;
+  if (short) return `${n}s`;
   return `${n} second${n === 1 ? "" : "s"}`;
 }
 
-/** "256" -> "256 megabytes" / "256 MB" / "256 MiB". */
-export function formatMemory(v: string, style: StyleName, lang: Lang): string {
+/** "256" -> "256 megabytes" / "256 MB" (short) / "256 MiB". */
+export function formatMemory(v: string, short: boolean, lang: Lang): string {
   const t = v.trim();
   if (!isNumber(t)) return t;
   const n = Number(t);
   if (lang === "zh") return `${n} MiB`;
-  if (style === "modern") return `${n} MB`;
+  if (short) return `${n} MB`;
   return `${n} megabyte${n === 1 ? "" : "s"}`;
 }
 
@@ -102,6 +104,7 @@ export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutp
     return path;
   };
 
+  const shortLimits = s.layout.titleLayout === "inline";
   const problems = doc.problems.map((p: Problem, i: number) => {
     const letter = p.letter.trim() || problemLetter(i);
     if (scope.only && !scope.only.includes(i)) return { letter, title: p.title, skip: true };
@@ -110,8 +113,8 @@ export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutp
     return {
       letter,
       title: p.title,
-      timeLimit: formatTime(p.timeLimit, s.style, s.lang),
-      memoryLimit: formatMemory(p.memoryLimit, s.style, s.lang),
+      timeLimit: formatTime(p.timeLimit, shortLimits, s.lang),
+      memoryLimit: formatMemory(p.memoryLimit, s.layout.titleLayout !== "olymp", s.lang),
       inputFile: p.inputFile.trim(),
       outputFile: p.outputFile.trim(),
       interactive: p.interactive,
@@ -143,6 +146,7 @@ export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutp
 
   const contest = {
     style: s.style,
+    layout: s.layout,
     lang: s.lang,
     paper: s.paper,
     title: s.title,
@@ -169,5 +173,6 @@ export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutp
     s.lang === "zh" ||
     Object.values(sources).some((x) => CJK_RE.test(x));
 
-  return { sources, images: [...usedImages], warnings, needsCJK };
+  const fontGroups = ["lm", ...(s.layout.fontSet === "times" ? ["times"] : []), ...(needsCJK ? ["cjk"] : [])];
+  return { sources, images: [...usedImages], warnings, needsCJK, fontGroups };
 }

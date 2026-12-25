@@ -344,7 +344,7 @@ textarea.mono {
 
 .style-picker {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -360,6 +360,9 @@ textarea.mono {
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.5;
+}
+.style-option.import {
+  border-style: dashed;
 }
 .style-option.active {
   border-color: var(--blue-2);
@@ -715,4 +718,54 @@ button.linklike {
   .preview-pane {
     min-height: 70vh;
   }
+}
+
+/* ---------- layout details & PDF import ---------- */
+
+.layout-details {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.layout-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.checks.inline {
+  align-self: end;
+  padding-bottom: 8px;
+}
+.checks.column {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.label-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.import-report {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.import-header {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 10px;
+  text-align: center;
+  background: #fff;
+}
+.import-header img {
+  max-width: 100%;
+  max-height: 90px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }

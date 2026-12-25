@@ -6,15 +6,18 @@
 
 灵感来自 [CNOI Statement Generator](https://github.com/Mr-Python-in-China/cnoi-statement-generator)（生成 NOI 风格题面），本项目面向 ICPC 赛制，代码是独立编写的。
 
-| Modern 版式 | Classic 版式 | 封面 |
-| :-: | :-: | :-: |
-| ![modern](docs/modern.png) | ![classic](docs/classic.png) | ![cover](docs/cover.png) |
+| Modern 版式 | Classic 版式 | World Finals 版式 | 封面 |
+| :-: | :-: | :-: | :-: |
+| ![modern](docs/modern.png) | ![classic](docs/classic.png) | ![wf](docs/wf.png) | ![cover](docs/cover.png) |
 
 ## 功能
 
-- **两种 ICPC 版式**
+- **三种预设版式 + 从 PDF 导入**
   - **Modern**：ICPC 区域赛 / NWERC / BAPC（Kattis problemtools）风格。无衬线大标题“A　Title”，时空限制在右上角，`Sample Input 1 / Sample Output 1` 样例框，奇偶页交替的页脚“Problem A: Title”，可放页眉 Logo 图片。
   - **Classic**：NEERC / Petrozavodsk（olymp.sty）风格。“Problem A. Title”，`Input file / Output file / Time limit / Memory limit` 表，`standard input | standard output` 样例表，页眉比赛名与日期，页脚“Page N of M”。
+  - **World Finals**：ICPC 全球总决赛风格。居中的“Problem A / 标题 / Time limit”，Times 正文、Helvetica 小标题，页脚斜体说明 + 页码，每题从奇数页开始，补的空白页印 “This page is intentionally left blank.”。
+  - **从 PDF 导入**：上传任意一份现有题面 PDF，自动识别西文字体（Latin Modern / Times 系）、正文与标题字号、页边距、标题样式、样例样式、页眉（文字，或把 Logo 截成图片）、页眉横线、页脚样式与文字、空白页、标签文字（如 “Input Specification”），一键套用；也可以顺带按 PDF 的题号和标题建好空白题目。PDF 只在浏览器本地读取。
+  - 所有版式参数都能在“版式细节”里逐项调整。
 - 封面（比赛名、副标题、日期地点、Logo、题目列表）和封面后的说明页（版权、规则等）。
 - **Markdown**：GFM 表格、列表、任务列表、脚注、代码块（带高亮）、引用；`$…$` / `$$…$$` LaTeX 公式（由 [MiTeX](https://github.com/mitex-rs/mitex) 转换）。
 - 图片：上传，或直接粘贴、拖进编辑框；用 `![](a.png "width=40% right")` 控制尺寸和对齐。
@@ -66,14 +69,15 @@ npm run test:typst -- my-contest.icpc.json out.pdf --style classic --lang zh
 
 ```
 src/
-  typst/icpc.typ        版式模板（Modern / Classic、封面、样例、页眉页脚）
+  typst/icpc.typ        版式模板（由版式参数驱动：标题、样例、页眉页脚、封面）
+  pdfimport/            从 PDF 识别版式（read.ts 用 pdf.js 读几何信息，analyze.ts 推断参数）
   typst/md.typ          Markdown 生成代码用到的辅助函数
   markdown.ts           Markdown → Typst 转换（remark）
   build.ts              比赛数据 → Typst 虚拟文件
   compiler/             Web Worker 里的 typst.ts 编译器、SVG 预览处理
   components/           React 界面
 public/
-  fonts/                Latin Modern 字体；cjk/ 为裁剪到 GB2312 字符集并改名的中文字体（见 cjk/README.md）
+  fonts/                Latin Modern 字体；gyre/ 为 TeX Gyre Termes / Heros / Cursor（Times 系）；cjk/ 为裁剪到 GB2312 字符集并改名的中文字体（见 cjk/README.md）
   typst-packages/       自托管的 Typst 包（mitex），不依赖 packages.typst.org
 scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 ```
@@ -82,7 +86,8 @@ scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 
 代码使用 MIT 许可。附带的第三方资源：
 
-- Latin Modern 字体：GUST Font License
+- Latin Modern、TeX Gyre 字体：GUST Font License
+- pdf.js（Mozilla）：Apache License 2.0
 - 中文字体子集 ICPC Serif SC / ICPC Sans SC / ICPC Kai SC：分别裁剪自思源宋体、思源黑体（Adobe）和霞鹜文楷（LXGW），按 SIL Open Font License 1.1 的要求改了字体名，详见 `public/fonts/cjk/README.md`
 - MiTeX：Apache-2.0
 - typst.ts：Apache-2.0

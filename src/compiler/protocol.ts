@@ -4,6 +4,8 @@ export interface CompileJob {
   sources: Record<string, string>;
   binaries: Record<string, Uint8Array>;
   needsCJK: boolean;
+  /** Font groups to load (see fonts.ts). */
+  fontGroups?: string[];
 }
 
 export interface Diagnostic {

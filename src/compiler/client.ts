@@ -120,6 +120,7 @@ export class CompilerClient {
       sources: built.sources,
       binaries,
       needsCJK: built.needsCJK,
+      fontGroups: built.fontGroups,
     };
     const res = await new Promise<Extract<WorkerResponse, { type: "result" }>>((resolve) => {
       this.pending.set(job.id, resolve);

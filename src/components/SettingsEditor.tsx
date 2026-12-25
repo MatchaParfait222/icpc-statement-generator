@@ -1,14 +1,82 @@
-import type { ContestDoc, ContestSettings } from "../types.ts";
+import { useRef, useState } from "react";
+import { PRESETS, type ContestDoc, type ContestSettings, type LabelKey, type LayoutSpec } from "../types.ts";
 import MarkdownField from "./MarkdownField.tsx";
+import PdfImportDialog, { type PdfImportChoice } from "./PdfImportDialog.tsx";
 
 interface Props {
   doc: ContestDoc;
   onChange: (patch: Partial<ContestSettings>) => void;
   onImage: (file: File) => Promise<string>;
+  onReplaceProblems: (ps: { letter: string; title: string }[]) => void;
 }
 
-export default function SettingsEditor({ doc, onChange, onImage }: Props) {
+const LABEL_FIELDS: [LabelKey, string, string][] = [
+  ["problem", "Problem", "题目"],
+  ["problems", "Problems", "题目列表"],
+  ["input", "Input", "输入格式"],
+  ["output", "Output", "输出格式"],
+  ["interaction", "Interaction", "交互格式"],
+  ["note", "Note", "提示"],
+  ["sampleInput", "Sample Input", "样例输入"],
+  ["sampleOutput", "Sample Output", "样例输出"],
+  ["sampleInteraction", "Sample Interaction", "样例交互"],
+  ["example", "Example", "样例"],
+  ["examples", "Examples", "样例"],
+  ["timeLimit", "Time limit", "时间限制"],
+  ["memoryLimit", "Memory limit", "空间限制"],
+  ["inputFile", "Input file", "输入文件"],
+  ["outputFile", "Output file", "输出文件"],
+];
+
+export default function SettingsEditor({ doc, onChange, onImage, onReplaceProblems }: Props) {
   const s = doc.settings;
+  const L = s.layout;
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const setLayout = (patch: Partial<LayoutSpec>) => onChange({ style: "custom", layout: { ...L, ...patch } });
+  const pickPreset = (key: keyof typeof PRESETS) =>
+    onChange({ style: key, layout: structuredClone(PRESETS[key].layout), fontSize: PRESETS[key].fontSize });
+  const applyPdf = async (c: PdfImportChoice) => {
+    const patch = { ...c.settings };
+    if (c.headerImage) patch.headerImage = await onImage(c.headerImage);
+    onChange(patch);
+    if (c.problems) onReplaceProblems(c.problems);
+    setPdfFile(null);
+  };
+  const num = (key: keyof LayoutSpec, label: string, min: number, max: number, step: number) => (
+    <label className="field narrow">
+      <span className="field-label">{label}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={L[key] as number}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && e.target.value !== "") setLayout({ [key]: v } as Partial<LayoutSpec>);
+        }}
+      />
+    </label>
+  );
+  const sel = <K extends keyof LayoutSpec>(key: K, label: string, options: [LayoutSpec[K] & string, string][]) => (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <select value={L[key] as string} onChange={(e) => setLayout({ [key]: e.target.value } as Partial<LayoutSpec>)}>
+        {options.map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const flag = (key: keyof LayoutSpec, label: string) => (
+    <label className="check">
+      <input type="checkbox" checked={L[key] as boolean} onChange={(e) => setLayout({ [key]: e.target.checked } as Partial<LayoutSpec>)} />
+      <span>{label}</span>
+    </label>
+  );
   const text = (key: keyof ContestSettings, label: string, placeholder = "") => (
     <label className="field">
       <span className="field-label">{label}</span>
@@ -39,23 +107,38 @@ export default function SettingsEditor({ doc, onChange, onImage }: Props) {
       <section className="card">
         <h3>版式</h3>
         <div className="style-picker">
+          {(Object.keys(PRESETS) as (keyof typeof PRESETS)[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={"style-option" + (s.style === key ? " active" : "")}
+              onClick={() => pickPreset(key)}
+            >
+              <b>{PRESETS[key].name}</b>
+              <span>{PRESETS[key].desc}</span>
+            </button>
+          ))}
           <button
             type="button"
-            className={"style-option" + (s.style === "modern" ? " active" : "")}
-            onClick={() => onChange({ style: "modern" })}
+            className={"style-option import" + (s.style === "custom" ? " active" : "")}
+            onClick={() => pdfInput.current?.click()}
           >
-            <b>Modern</b>
-            <span>ICPC 区域赛 / NWERC / BAPC 风格：无衬线大标题，时限在右上角，“Sample Input 1 / Sample Output 1”样例框，奇偶页页脚。</span>
-          </button>
-          <button
-            type="button"
-            className={"style-option" + (s.style === "classic" ? " active" : "")}
-            onClick={() => onChange({ style: "classic" })}
-          >
-            <b>Classic</b>
-            <span>NEERC / Petrozavodsk（olymp.sty）风格：“Problem A. Title”，输入输出文件与时空限制表，“standard input / standard output”样例表。</span>
+            <b>{s.style === "custom" ? "自定义 · 从 PDF 导入…" : "从 PDF 导入…"}</b>
+            <span>上传一份现有的题面 PDF（任何比赛），自动识别字体、边距、标题样式、样例、页眉页脚，套用到你的题目上。</span>
           </button>
         </div>
+        <input
+          ref={pdfInput}
+          type="file"
+          accept=".pdf,application/pdf"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) setPdfFile(f);
+            e.target.value = "";
+          }}
+        />
+        {pdfFile && <PdfImportDialog file={pdfFile} onApply={(c) => void applyPdf(c)} onClose={() => setPdfFile(null)} />}
         <div className="row">
           <label className="field">
             <span className="field-label">题面语言（标签文字）</span>
@@ -88,6 +171,89 @@ export default function SettingsEditor({ doc, onChange, onImage }: Props) {
           {check("showIOFiles", "显示输入/输出文件", "如 standard input")}
           {check("oddPageStart", "每题从奇数页开始", "双面打印用")}
         </div>
+        <details className="layout-details">
+          <summary>版式细节（逐项调整；改动后变为“自定义”）</summary>
+          <div className="row">
+            {sel("fontSet", "西文字体", [
+              ["lm", "Latin Modern（TeX 默认）"],
+              ["times", "Times / Helvetica / Courier"],
+            ])}
+            {sel("headingFont", "标题字体", [
+              ["sans", "无衬线"],
+              ["serif", "衬线"],
+            ])}
+            {sel("titleLayout", "题目标题样式", [
+              ["inline", "A　标题 …… 时限在右"],
+              ["centered", "居中：Problem A / 标题 / 时限"],
+              ["olymp", "Problem A. 标题 + 时限表"],
+            ])}
+          </div>
+          <div className="row">
+            {num("titleSize", "标题字号 (pt)", 8, 40, 0.5)}
+            {num("sectionSize", "小标题字号 (pt)", 7, 30, 0.5)}
+            <div className="checks inline">{flag("titleBold", "标题加粗")}</div>
+          </div>
+          <div className="row">
+            {num("marginX", "左右边距 (cm)", 0.5, 6, 0.05)}
+            {num("marginTop", "上边距 (cm)", 0.5, 6, 0.05)}
+            {num("marginBottom", "下边距 (cm)", 0.5, 6, 0.05)}
+          </div>
+          <div className="row">
+            {sel("sampleStyle", "样例", [
+              ["boxes", "每组样例一个框（Sample Input 1 | Sample Output 1）"],
+              ["table", "一张表（standard input | standard output）"],
+            ])}
+          </div>
+          <div className="row">
+            {sel("headerStyle", "页眉", [
+              ["center", "居中（文字或图片）"],
+              ["split", "比赛名称在左，日期地点在右"],
+              ["none", "无"],
+            ])}
+            <div className="checks inline">{flag("headerRule", "页眉下加横线")}</div>
+          </div>
+          <div className="row">
+            {sel("footerStyle", "页脚", [
+              ["alternate", "文字与页码奇偶页交替"],
+              ["outer", "文字在左，页码在右"],
+              ["page-of", "Page N of M（居中）"],
+              ["center", "页码居中"],
+            ])}
+            <div className="checks inline">{flag("footerItalic", "页脚文字斜体")}</div>
+          </div>
+          <label className="field">
+            <span className="field-label">页脚文字（{"{problem}"} {"{letter}"} {"{title}"} 会被替换；留空则只有页码）</span>
+            <input type="text" value={L.footerText} onChange={(e) => setLayout({ footerText: e.target.value })} />
+          </label>
+          <label className="field">
+            <span className="field-label">空白页文字（每题从奇数页开始时，补的空白页上印的字）</span>
+            <input
+              type="text"
+              value={L.blankPageText}
+              placeholder="留空则空白页不印字，如 This page is intentionally left blank."
+              onChange={(e) => setLayout({ blankPageText: e.target.value })}
+            />
+          </label>
+          <div className="field">
+            <span className="field-label">标签文字（留空 = 默认）</span>
+            <div className="label-grid">
+              {LABEL_FIELDS.map(([k, en, zh]) => (
+                <input
+                  key={k}
+                  type="text"
+                  value={L.labels[k] ?? ""}
+                  placeholder={s.lang === "zh" ? zh : en}
+                  title={k}
+                  onChange={(e) => {
+                    const labels = { ...L.labels, [k]: e.target.value };
+                    if (!e.target.value) delete labels[k];
+                    setLayout({ labels });
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </details>
       </section>
 
       <section className="card">

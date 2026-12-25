@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fontFiles } from "./compiler/fonts.ts";
 import type { ContestDoc, ContestSettings, ImageAsset, Problem } from "./types.ts";
 import { newContest, newProblem, normalizeContest, problemLetter, uid } from "./types.ts";
 import { exampleContest } from "./examples.ts";
@@ -82,6 +83,12 @@ export default function App() {
     [update],
   );
 
+  const replaceProblems = useCallback(
+    (ps: { letter: string; title: string }[]) =>
+      update((d) => ({ ...d, problems: ps.map((p) => newProblem({ letter: p.letter, title: p.title })) })),
+    [update],
+  );
+
   const addImages = useCallback(
     async (files: File[]): Promise<string[]> => {
       const taken = new Set((docRef.current?.images ?? []).map((i) => i.name));
@@ -152,33 +159,12 @@ export default function App() {
       for (const [p, b] of Object.entries(binaries)) files[decodeURIComponent(p.slice(1))] = b;
       // Image paths in the sources are URI-encoded; keep both spellings available.
       for (const [p, b] of Object.entries(binaries)) files[p.slice(1)] = b;
-      const fontList = [
-        "lmroman10-regular.otf",
-        "lmroman10-bold.otf",
-        "lmroman10-italic.otf",
-        "lmroman10-bolditalic.otf",
-        "lmsans10-regular.otf",
-        "lmsans10-bold.otf",
-        "lmsans10-oblique.otf",
-        "lmsans10-boldoblique.otf",
-        "lmmono10-regular.otf",
-        "lmmono10-italic.otf",
-        "latinmodern-math.otf",
-        ...(built.needsCJK
-          ? [
-              "cjk/ICPCSerifSC-Regular.otf",
-              "cjk/ICPCSerifSC-Bold.otf",
-              "cjk/ICPCSansSC-Regular.otf",
-              "cjk/ICPCSansSC-Bold.otf",
-              "cjk/ICPCKaiSC-Regular.ttf",
-            ]
-          : []),
-      ];
+      const fontList = fontFiles(built.fontGroups);
       const base = new URL(import.meta.env.BASE_URL, document.baseURI).href;
       await Promise.all(
         fontList.map(async (f) => {
           const r = await fetch(base + "fonts/" + f);
-          if (r.ok) files["fonts/" + f.replace(/^cjk\//, "")] = new Uint8Array(await r.arrayBuffer());
+          if (r.ok) files["fonts/" + f.replace(/^(cjk|gyre)\//, "")] = new Uint8Array(await r.arrayBuffer());
         }),
       );
       files["README.txt"] =
@@ -320,7 +306,9 @@ export default function App() {
         </aside>
 
         <section className="editor" style={{ flexBasis: `${split}%` }}>
-          {tab.kind === "settings" && <SettingsEditor doc={doc} onChange={setSettings} onImage={onImage} />}
+          {tab.kind === "settings" && (
+            <SettingsEditor doc={doc} onChange={setSettings} onImage={onImage} onReplaceProblems={replaceProblems} />
+          )}
           {tab.kind === "images" && (
             <ImagesEditor
               doc={doc}

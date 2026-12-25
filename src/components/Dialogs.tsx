@@ -78,7 +78,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       <div className="help">
         <h3>基本流程</h3>
         <ol>
-          <li>在“比赛设置”里填写比赛名称、选择版式（Modern / Classic）和语言。</li>
+          <li>
+            在“比赛设置”里填写比赛名称、选择版式（Modern / Classic / World Finals）和语言；也可以点“从 PDF
+            导入…”，上传一份现有题面，自动识别它的版式套用过来，再在“版式细节”里微调。
+          </li>
           <li>左侧添加题目，分别填写题目描述、输入、输出、样例和提示。右侧实时预览。</li>
           <li>点击“下载 PDF”得到排好的题目册。所有内容自动保存在浏览器本地；“导出 JSON”可备份或分享。</li>
         </ol>

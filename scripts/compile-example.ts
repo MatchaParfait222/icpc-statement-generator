@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
 import { buildContest, imagePath } from "../src/build.ts";
 import { exampleContest } from "../src/examples.ts";
-import { normalizeContest } from "../src/types.ts";
+import { normalizeContest, PRESETS } from "../src/types.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -25,7 +25,13 @@ const only = flag("--only"); // e.g. --only 7  (preview a single problem, 0-base
 const [input, output = "out.pdf"] = args;
 
 const doc = input && input !== "example" ? normalizeContest(JSON.parse(readFileSync(input, "utf8"))) : exampleContest();
-if (style) doc.settings.style = style as "modern" | "classic";
+if (style) {
+  const preset = PRESETS[style as keyof typeof PRESETS];
+  if (!preset) throw new Error("unknown style " + style);
+  doc.settings.style = style as keyof typeof PRESETS;
+  doc.settings.layout = structuredClone(preset.layout);
+  doc.settings.fontSize = preset.fontSize;
+}
 if (lang) doc.settings.lang = lang as "en" | "zh";
 
 const ws = mkdtempSync(join(tmpdir(), "icpc-"));
@@ -45,7 +51,7 @@ for (const name of built.images) {
 
 const compiler = NodeCompiler.create({
   workspace: ws,
-  fontArgs: [{ fontPaths: [join(root, "public/fonts"), join(root, "public/fonts/cjk")] }],
+  fontArgs: [{ fontPaths: [join(root, "public/fonts"), join(root, "public/fonts/cjk"), join(root, "public/fonts/gyre")] }],
 });
 const res = compiler.compile({ mainFilePath: join(ws, "template/main.typ") });
 const diag = res.takeDiagnostics();

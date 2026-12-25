@@ -1,6 +1,8 @@
-// ICPC-style problem set template.
-//   style "modern":  NWERC / BAPC / ICPC Asia (Kattis problemtools) look
-//   style "classic": NEERC / Petrozavodsk (olymp.sty) look
+// ICPC-style problem set template. Every layout decision comes from
+// `c.layout` (see LayoutSpec in src/types.ts); the presets are
+//   modern:  NWERC / BAPC / ICPC Asia (Kattis problemtools, regional look)
+//   classic: NEERC / Petrozavodsk (olymp.sty)
+//   wf:      ICPC World Finals (Kattis problemtools, finals look)
 
 // CJK fonts are only loaded (and listed) when the document needs them.
 #let cjk = sys.inputs.at("cjk", default: "1") == "1"
@@ -9,9 +11,23 @@
 #let cjk-serif = "ICPC Serif SC"
 #let cjk-sans = "ICPC Sans SC"
 #let cjk-kai = "ICPC Kai SC"
-#let serif = ("Latin Modern Roman",) + if cjk { (cjk-serif,) } else { () }
-#let sans = ("Latin Modern Sans",) + if cjk { (cjk-sans,) } else { () }
-#let mono = ("Latin Modern Mono",) + if cjk { (cjk-sans,) } else { () }
+#let cjk-tail(f) = if cjk { (f,) } else { () }
+// "lm": Latin Modern (TeX look). "times": TeX Gyre Termes / Heros / Cursor,
+// metric clones of Times, Helvetica and Courier (as with \usepackage{times}).
+#let font-sets = (
+  lm: (
+    serif: ("Latin Modern Roman",) + cjk-tail(cjk-serif),
+    sans: ("Latin Modern Sans",) + cjk-tail(cjk-sans),
+    mono: ("Latin Modern Mono",) + cjk-tail(cjk-sans),
+    math: ("Latin Modern Math",),
+  ),
+  times: (
+    serif: ("TeX Gyre Termes",) + cjk-tail(cjk-serif),
+    sans: ("TeX Gyre Heros",) + cjk-tail(cjk-sans),
+    mono: ("TeX Gyre Cursor",) + cjk-tail(cjk-sans),
+    math: ("TeX Gyre Termes Math",),
+  ),
+)
 
 // CJK fonts have no italics: emphasized CJK text is set in Kai (楷体), as in
 // Chinese typesetting (ctex does the same for \emph). Latin text stays italic.
@@ -26,7 +42,6 @@
   }
   body
 }
-#let math-font = ("Latin Modern Math",)
 
 #let i18n = (
   en: (
@@ -52,6 +67,7 @@
     std-out: "standard output",
     interactive-note: "This is an interactive problem.",
     page: (n, total) => [Page #n of #total],
+    blank: "This page is intentionally left blank.",
     colon: ":",
     sep: ": ",
   ),
@@ -78,6 +94,7 @@
     std-out: "标准输出",
     interactive-note: "这是一道交互题。",
     page: (n, total) => [第 #n 页，共 #total 页],
+    blank: "本页有意留空。",
     colon: "：",
     sep: "：",
   ),
@@ -114,9 +131,24 @@
   if ps.len() > 0 { ps.last().value } else { none }
 }
 
+// User overrides of label texts (LayoutSpec.labels uses camelCase keys).
+#let label-keys = (
+  problem: "problem", problems: "problems", input: "input", output: "output",
+  interaction: "interaction", note: "note", example: "example", examples: "examples",
+  sampleInput: "sample-input", sampleOutput: "sample-output", sampleInteraction: "sample-interaction",
+  timeLimit: "time-limit", memoryLimit: "memory-limit", inputFile: "input-file", outputFile: "output-file",
+)
+#let labels-for(c) = {
+  let lb = i18n.at(c.lang, default: i18n.en)
+  for (k, v) in c.layout.at("labels", default: (:)) {
+    if k in label-keys and type(v) == str and v.trim() != "" { lb.insert(label-keys.at(k), v.trim()) }
+  }
+  lb
+}
+
 // ---------------------------------------------------------------- samples ---
 
-#let interaction-table(rows, lb, header-left, header-right, title: none, frame: 0.6pt) = {
+#let interaction-table(rows, lb, header-left, header-right, frame: 0.6pt) = {
   let n = rows.len()
   let cells = ()
   for r in rows {
@@ -140,8 +172,9 @@
   )
 }
 
-#let modern-sample(i, sm, lb, interactive) = {
-  let head(body) = text(weight: "bold", size: 1.1em, body)
+// "Sample Input 1 | Sample Output 1" box per sample (Kattis problemtools).
+#let box-sample(i, sm, lb, interactive, hf) = {
+  let head(body) = text(font: hf, weight: "bold", body)
   block(above: 1.3em, below: 1.1em, {
     if interactive {
       align(center, head[#lb.sample-interaction #(i + 1)])
@@ -160,7 +193,8 @@
   maybe-include(sm.explanation)
 }
 
-#let classic-samples(p, lb, c) = {
+// One "standard input | standard output" table with all samples (olymp.sty).
+#let table-samples(p, lb, c) = {
   let in-name = if p.inputFile != "" { p.inputFile } else { lb.std-in }
   let out-name = if p.outputFile != "" { p.outputFile } else { lb.std-out }
   let head(body) = text(weight: "bold", body)
@@ -220,36 +254,57 @@
   }
 }
 
-#let modern-problem(p, c, lb) = {
+// Problem heading. `L` = c.layout, `hf` = heading font list.
+#let problem-title(p, c, lb, L, hf) = {
   let lines = limit-lines(p, c, lb)
-  block(below: 1.7em, width: 100%, grid(
-    columns: (1fr, auto),
-    column-gutter: 1em,
-    align: (left + bottom, right + bottom),
-    text(font: sans, size: 1.75em, weight: "bold", {
-      box(p.letter)
-      h(0.9em)
-      p.title
-    }),
-    text(font: sans, size: 0.85em, stack(spacing: 0.45em, ..lines.map(((k, v)) => align(right)[#k #v]))),
-  ))
-  problem-body(p, lb, c, () => {
-    for (i, sm) in p.samples.enumerate() { modern-sample(i, sm, lb, p.interactive) }
-  })
+  let size = L.titleSize * 1pt
+  let weight = if L.titleBold { "bold" } else { "regular" }
+  if L.titleLayout == "inline" {
+    // "A   Title"                                   Time limit: 1s
+    block(below: 1.7em, width: 100%, grid(
+      columns: (1fr, auto),
+      column-gutter: 1em,
+      align: (left + bottom, right + bottom),
+      text(font: hf, size: size, weight: weight, {
+        box(p.letter)
+        h(0.9em)
+        p.title
+      }),
+      text(font: hf, size: 0.85em, stack(spacing: 0.45em, ..lines.map(((k, v)) => align(right)[#k #v]))),
+    ))
+  } else if L.titleLayout == "centered" {
+    //            Problem A
+    //              Title
+    //      Time limit: 2 seconds
+    block(below: 1.35em, width: 100%, align(center, {
+      set par(justify: false, leading: 0.3em)
+      set text(font: hf, weight: weight)
+      stack(
+        spacing: 0.42em,
+        text(size: size)[#lb.problem #p.letter],
+        text(size: size * 0.833, p.title),
+        ..lines.map(((k, v)) => text(size: size * 0.694)[#k #v]),
+      )
+    }))
+  } else {
+    // Problem A. Title
+    // Time limit:   2 seconds
+    block(below: 1.1em, text(font: hf, size: size, weight: weight)[#lb.problem #p.letter. #p.title])
+    if lines.len() > 0 {
+      block(below: 1.5em, grid(columns: 2, column-gutter: 1.2em, row-gutter: 0.55em, ..lines.flatten()))
+    }
+  }
 }
 
-#let classic-problem(p, c, lb) = {
-  block(below: 1.1em, text(size: 1.45em, weight: "bold")[#lb.problem #p.letter. #p.title])
-  let lines = limit-lines(p, c, lb)
-  if lines.len() > 0 {
-    block(below: 1.5em, grid(
-      columns: 2,
-      column-gutter: 1.2em,
-      row-gutter: 0.55em,
-      ..lines.flatten(),
-    ))
-  }
-  problem-body(p, lb, c, () => if p.samples.len() > 0 { classic-samples(p, lb, c) })
+#let problem(p, c, lb, L, hf) = {
+  problem-title(p, c, lb, L, hf)
+  problem-body(p, lb, c, () => {
+    if L.sampleStyle == "table" {
+      if p.samples.len() > 0 { table-samples(p, lb, c) }
+    } else {
+      for (i, sm) in p.samples.enumerate() { box-sample(i, sm, lb, p.interactive, hf) }
+    }
+  })
 }
 
 // ------------------------------------------------------------------ cover ---
@@ -286,11 +341,10 @@
   }
 }
 
-#let cover-page(c, lb) = page(header: none, footer: none, {
-  let title-font = if c.style == "modern" { sans } else { serif }
+#let cover-page(c, lb, hf) = page(header: none, footer: none, {
   set align(center)
   v(1.2cm)
-  text(font: title-font, size: 2.6em, weight: if c.style == "modern" { "regular" } else { "bold" }, par(
+  text(font: hf, size: 2.6em, weight: if c.layout.headingFont == "sans" { "regular" } else { "bold" }, par(
     justify: false,
     leading: 0.45em,
     c.title,
@@ -310,40 +364,58 @@
   }
   v(1fr)
   if c.coverProblemList and c.problems.len() > 0 {
-    text(font: title-font, size: 1.6em, weight: "bold", lb.problems)
+    text(font: hf, size: 1.6em, weight: "bold", lb.problems)
     v(0.2em)
-    problem-list(c.problems, title-font)
+    problem-list(c.problems, hf)
   }
   v(1.5cm)
 })
 
-#let front-page(c) = page(header: none, footer: none, {
+#let front-page(c, hf) = page(header: none, footer: none, {
   if c.frontTitle != "" {
-    align(center, text(font: if c.style == "modern" { sans } else { serif }, size: 1.6em, weight: "bold", c.frontTitle))
+    align(center, text(font: hf, size: 1.6em, weight: "bold", c.frontTitle))
     v(0.8em)
   }
   include c.front
 })
 
+// Page left empty so that the next problem starts on an odd page.
+#let blank-page(L, lb, hf) = page(header: none, footer: none, {
+  let t = L.at("blankPageText", default: "")
+  if t != "" { align(center + horizon, text(font: hf, size: 1.3em, t)) }
+})
+
+// Footer text with {problem} {letter} {title} filled in.
+#let footer-label(L, lb, pr) = {
+  let t = L.at("footerText", default: "")
+  if pr == none or t == "" { return none }
+  // "A: Title" uses the language's separator (full-width colon in Chinese).
+  let t = t.replace("{letter}: ", "{letter}" + lb.sep)
+  t.replace("{problem}", lb.problem).replace("{letter}", pr.letter).replace("{title}", pr.title)
+}
+
 // ----------------------------------------------------------------- render ---
 
 #let render(c) = {
-  let lb = i18n.at(c.lang, default: i18n.en)
-  let modern = c.style == "modern"
-  let has-header-image = c.headerImage != none
+  let lb = labels-for(c)
+  let L = c.layout
+  let fs = font-sets.at(L.fontSet, default: font-sets.lm)
+  let hf = if L.headingFont == "sans" { fs.sans } else { fs.serif }
+  let has-header-image = c.headerImage != none and L.headerStyle == "center"
 
   set document(title: c.title)
   show: unicode-scripts
   show: cjk-emph
   set text(
-    font: serif,
+    font: fs.serif,
     size: c.fontSize * 1pt,
     lang: c.lang,
     region: if c.lang == "zh" { "cn" } else { none },
   )
   set par(justify: true, leading: 0.6em, spacing: 1em)
-  show math.equation: set text(font: math-font)
-  show raw: set text(font: mono, size: 1.12em)
+  show math.equation: set text(font: fs.math)
+  // Courier-like fonts look small next to Times; Latin Modern Mono needs a bump.
+  show raw: set text(font: fs.mono, size: if L.fontSet == "times" { 1em } else { 1.12em })
   show raw.where(block: true): set par(leading: 0.5em, justify: false)
   set list(indent: 0.6em, body-indent: 0.6em)
   set enum(indent: 0.6em, body-indent: 0.6em)
@@ -351,85 +423,89 @@
   set footnote.entry(separator: line(length: 30%, stroke: 0.5pt))
   show link: underline.with(offset: 1.5pt, stroke: 0.4pt)
 
-  // Headings: level 1 = problem title (rendered by the problem functions; the
+  // Headings: level 1 = problem title (rendered by `problem-title`; the
   // heading only feeds the PDF outline), level 2 = section, 3+ = Markdown.
   show heading.where(level: 1): it => none
   show heading.where(level: 2): it => block(
     above: 1.25em,
     below: 0.6em,
     sticky: true,
-    text(font: if modern { sans } else { serif }, size: 1.2em, weight: "bold", it.body),
+    text(font: hf, size: L.sectionSize * 1pt, weight: "bold", it.body),
   )
   show heading: it => if it.level >= 3 {
     block(
       above: 1.1em,
       below: 0.55em,
       sticky: true,
-      text(font: if modern { sans } else { serif }, size: if it.level == 3 { 1.1em } else { 1em }, weight: "bold", it.body),
+      text(font: hf, size: if it.level == 3 { 1.1em } else { 1em }, weight: "bold", it.body),
     )
   } else { it }
 
-  let header = if modern {
-    context {
-      if has-header-image {
-        align(center, image(c.headerImage, height: 1.3cm))
-      } else {
-        align(center, text(font: sans, size: 0.85em, fill: luma(70), c.headerText))
-      }
+  let top = if has-header-image { calc.max(L.marginTop, 3) } else { L.marginTop }
+  let rule = L.at("headerRule", default: L.headerStyle == "split")
+  let header-body = if L.headerStyle == "center" {
+    if has-header-image {
+      align(center, image(c.headerImage, height: calc.max(0.8, top - 1.7) * 1cm))
+    } else {
+      // Several lines are allowed ("\n" in the header text).
+      align(center, text(font: hf, size: 0.85em, fill: if rule { black } else { luma(70) }, par(
+        justify: false,
+        leading: 0.4em,
+        c.headerText.split("\n").join(linebreak()),
+      )))
     }
-  } else {
-    context {
-      set text(size: 0.9em)
-      grid(
-        columns: (1fr, auto),
-        align: (left + bottom, right + bottom),
-        column-gutter: 1em,
-        c.headerText,
-        (c.date, c.location).filter(x => x != "").join(", "),
-      )
-      v(-0.55em)
-      line(length: 100%, stroke: 0.4pt)
-    }
-  }
+  } else if L.headerStyle == "split" {
+    set text(size: 0.9em)
+    grid(
+      columns: (1fr, auto),
+      align: (left + bottom, right + bottom),
+      column-gutter: 1em,
+      c.headerText.split("\n").join(linebreak()),
+      (c.date, c.location).filter(x => x != "").join(", "),
+    )
+  } else { none }
+  let header = if header-body != none and rule {
+    header-body
+    v(-0.55em)
+    line(length: 100%, stroke: 0.4pt)
+  } else { header-body }
 
-  let footer = if modern {
-    context {
-      set text(size: 0.9em)
-      let pr = current-problem()
-      let label = if pr != none { emph[#lb.problem #pr.letter#lb.sep#pr.title] } else { [] }
-      let n = counter(page).display()
+  let footer = context {
+    set text(size: 0.9em)
+    let n = counter(page).display()
+    let label = footer-label(L, lb, current-problem())
+    let label = if label == none { [] } else if L.footerItalic { emph(label) } else { label }
+    if L.footerStyle == "alternate" {
       if calc.odd(here().page()) { label; h(1fr); n } else { n; h(1fr); label }
-    }
-  } else {
-    context {
-      set text(size: 0.9em)
-      align(center, (lb.page)(counter(page).display(), counter(page).final().first()))
+    } else if L.footerStyle == "outer" {
+      label; h(1fr); n
+    } else if L.footerStyle == "page-of" {
+      align(center, (lb.page)(n, counter(page).final().first()))
+    } else {
+      align(center, n)
     }
   }
 
   set page(
     paper: c.paper,
-    margin: if modern {
-      (x: 1.9cm, top: if has-header-image { 3cm } else { 2.3cm }, bottom: 2.2cm)
-    } else {
-      (x: 2cm, top: 2.5cm, bottom: 2.2cm)
-    },
+    margin: (x: L.marginX * 1cm, top: top * 1cm, bottom: L.marginBottom * 1cm),
     header: header,
     footer: footer,
-    header-ascent: if modern { 25% } else { 30% },
+    header-ascent: if L.headerStyle == "split" { 30% } else { 25% },
   )
 
-  if c.cover { cover-page(c, lb) }
-  if c.front != none { front-page(c) }
+  if c.cover { cover-page(c, lb, hf) }
+  if c.front != none { front-page(c, hf) }
 
   // Problems marked `skip` (preview of a single problem) only appear on the cover.
   let shown = c.problems.filter(p => not p.at("skip", default: false))
   for (i, p) in shown.enumerate() {
     if i > 0 or c.cover or c.front != none {
-      pagebreak(weak: true, to: if c.oddPageStart { "odd" } else { none })
+      pagebreak(weak: true)
+      if c.oddPageStart { context if calc.even(here().page()) { blank-page(L, lb, hf) } }
     }
     [#metadata(p) <icpc-problem>]
     heading(level: 1, outlined: true, bookmarked: true)[#p.letter. #p.title]
-    if modern { modern-problem(p, c, lb) } else { classic-problem(p, c, lb) }
+    problem(p, c, lb, L, hf)
   }
 }
