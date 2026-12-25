@@ -106,6 +106,11 @@ export interface LayoutSpec {
   labels: Partial<Record<LabelKey, string>>;
 }
 
+/** Default text of the pages left empty by "每题从奇数页开始" (printed in
+ * Chinese as BLANK_ZH when the statement language is Chinese). */
+export const BLANK_EN = "This page is intentionally left blank.";
+export const BLANK_ZH = "本页有意留空。";
+
 export const PRESETS: Record<Exclude<StyleName, "custom">, { name: string; desc: string; layout: LayoutSpec; fontSize: number }> = {
   modern: {
     name: "Modern",
@@ -127,7 +132,7 @@ export const PRESETS: Record<Exclude<StyleName, "custom">, { name: string; desc:
       footerStyle: "alternate",
       footerText: "{problem} {letter}: {title}",
       footerItalic: true,
-      blankPageText: "",
+      blankPageText: BLANK_EN,
       labels: {},
     },
   },
@@ -151,7 +156,7 @@ export const PRESETS: Record<Exclude<StyleName, "custom">, { name: string; desc:
       footerStyle: "page-of",
       footerText: "",
       footerItalic: false,
-      blankPageText: "",
+      blankPageText: BLANK_EN,
       labels: {},
     },
   },
@@ -175,7 +180,7 @@ export const PRESETS: Record<Exclude<StyleName, "custom">, { name: string; desc:
       footerStyle: "outer",
       footerText: "{problem} {letter}: {title}",
       footerItalic: true,
-      blankPageText: "This page is intentionally left blank.",
+      blankPageText: BLANK_EN,
       labels: {},
     },
   },

@@ -1,6 +1,7 @@
 import type { ContestDoc, Problem, Sample } from "../types.ts";
 import { newSample, problemLetter } from "../types.ts";
 import MarkdownField from "./MarkdownField.tsx";
+import { parseLuogu, type LuoguProblem } from "../luogu.ts";
 
 interface Props {
   doc: ContestDoc;
@@ -11,9 +12,35 @@ interface Props {
   onDelete: () => void;
   onDuplicate: () => void;
   onImage: (file: File) => Promise<string>;
+  /** Fill this problem from a pasted Luogu statement (others become new problems). */
+  onLuogu: (ps: LuoguProblem[]) => void;
 }
 
-export default function ProblemEditor({ doc, problem: p, index, onChange, onMove, onDelete, onDuplicate, onImage }: Props) {
+export default function ProblemEditor({
+  doc,
+  problem: p,
+  index,
+  onChange,
+  onMove,
+  onDelete,
+  onDuplicate,
+  onImage,
+  onLuogu,
+}: Props) {
+  // Pasting a whole Luogu statement ("复制 Markdown") into any field splits it up.
+  const onPasteText = (text: string) => {
+    const ps = parseLuogu(text);
+    if (!ps) return false;
+    const what = ps.length === 1 ? `“${[ps[0].pid, ps[0].title].filter(Boolean).join(" ")}”` : `${ps.length} 道题`;
+    const ok = confirm(
+      `检测到从洛谷复制的题面 ${what}。\n\n` +
+        `确定：自动拆分到本题的标题、题目描述、输入/输出格式、样例和提示（覆盖这些栏目` +
+        (ps.length > 1 ? "，其余题目新建在本题后面" : "") +
+        `）。\n取消：按普通文本粘贴。`,
+    );
+    if (ok) onLuogu(ps);
+    return ok;
+  };
   const zh = doc.settings.lang === "zh";
   const letter = p.letter.trim() || problemLetter(index);
   const setSample = (i: number, patch: Partial<Sample>) =>
@@ -124,6 +151,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
       <section className="card">
         <h3>题面</h3>
         <MarkdownField
+          onPasteText={onPasteText}
           label="题目描述"
           value={p.legend}
           onChange={(v) => onChange({ legend: v })}
@@ -132,6 +160,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
           onImage={onImage}
         />
         <MarkdownField
+          onPasteText={onPasteText}
           label={zh ? "输入格式" : "Input"}
           value={p.input}
           onChange={(v) => onChange({ input: v })}
@@ -139,6 +168,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
           hint={p.interactive ? "交互题可留空" : undefined}
         />
         <MarkdownField
+          onPasteText={onPasteText}
           label={zh ? "输出格式" : "Output"}
           value={p.output}
           onChange={(v) => onChange({ output: v })}
@@ -147,6 +177,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
         />
         {p.interactive && (
           <MarkdownField
+            onPasteText={onPasteText}
             label={zh ? "交互格式" : "Interaction"}
             value={p.interaction}
             onChange={(v) => onChange({ interaction: v })}
@@ -213,6 +244,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
               </div>
             )}
             <MarkdownField
+              onPasteText={onPasteText}
               label="样例解释（可选，显示在该样例下方）"
               value={s.explanation}
               onChange={(v) => setSample(i, { explanation: v })}
@@ -229,6 +261,7 @@ export default function ProblemEditor({ doc, problem: p, index, onChange, onMove
       <section className="card">
         <h3>{zh ? "提示" : "Note"}</h3>
         <MarkdownField
+          onPasteText={onPasteText}
           label="提示 / 说明（可选）"
           value={p.notes}
           onChange={(v) => onChange({ notes: v })}

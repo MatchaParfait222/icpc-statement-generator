@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PRESETS, type ContestDoc, type ContestSettings, type LabelKey, type LayoutSpec } from "../types.ts";
+import { BLANK_EN, BLANK_ZH, PRESETS, type ContestDoc, type ContestSettings, type LabelKey, type LayoutSpec } from "../types.ts";
 import MarkdownField from "./MarkdownField.tsx";
 import PdfImportDialog, { type PdfImportChoice } from "./PdfImportDialog.tsx";
 
@@ -170,6 +170,20 @@ export default function SettingsEditor({ doc, onChange, onImage, onReplaceProble
           {check("showMemoryLimit", "显示空间限制")}
           {check("showIOFiles", "显示输入/输出文件", "如 standard input")}
           {check("oddPageStart", "每题从奇数页开始", "双面打印用")}
+          {s.oddPageStart && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={L.blankPageText !== ""}
+                onChange={(e) => setLayout({ blankPageText: e.target.checked ? BLANK_EN : "" })}
+              />
+              <span>
+                补出的空白页印“
+                {L.blankPageText === BLANK_EN || !L.blankPageText ? (s.lang === "zh" ? BLANK_ZH : BLANK_EN) : L.blankPageText}”
+              </span>
+              <span className="field-hint">文字可在“版式细节”里改</span>
+            </label>
+          )}
         </div>
         <details className="layout-details">
           <summary>版式细节（逐项调整；改动后变为“自定义”）</summary>
@@ -226,7 +240,9 @@ export default function SettingsEditor({ doc, onChange, onImage, onReplaceProble
             <input type="text" value={L.footerText} onChange={(e) => setLayout({ footerText: e.target.value })} />
           </label>
           <label className="field">
-            <span className="field-label">空白页文字（每题从奇数页开始时，补的空白页上印的字）</span>
+            <span className="field-label">
+              空白页文字（每题从奇数页开始时补的空白页上印的字；默认的英文句子在中文题面里自动印成“{BLANK_ZH}”）
+            </span>
             <input
               type="text"
               value={L.blankPageText}

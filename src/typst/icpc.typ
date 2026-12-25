@@ -382,6 +382,8 @@
 // Page left empty so that the next problem starts on an odd page.
 #let blank-page(L, lb, hf) = page(header: none, footer: none, {
   let t = L.at("blankPageText", default: "")
+  // The default English text follows the statement language.
+  if t == "This page is intentionally left blank." { t = lb.blank }
   if t != "" { align(center + horizon, text(font: hf, size: 1.3em, t)) }
 })
 

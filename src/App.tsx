@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fontFiles } from "./compiler/fonts.ts";
+import { remoteImages, type LuoguProblem } from "./luogu.ts";
+import LuoguDialog from "./components/LuoguDialog.tsx";
 import type { ContestDoc, ContestSettings, ImageAsset, Problem } from "./types.ts";
-import { newContest, newProblem, normalizeContest, problemLetter, uid } from "./types.ts";
+import { newContest, newProblem, newSample, normalizeContest, problemLetter, uid } from "./types.ts";
 import { exampleContest } from "./examples.ts";
 import { downloadBlob, lastDocId, loadDoc, safeFilename, saveDoc } from "./storage.ts";
 import { getCompiler, prepare } from "./compiler/client.ts";
@@ -40,7 +42,7 @@ function uniqueName(name: string, taken: Set<string>): string {
 export default function App() {
   const [doc, setDoc] = useState<ContestDoc | null>(null);
   const [tab, setTab] = useState<Tab>({ kind: "settings" });
-  const [dialog, setDialog] = useState<"docs" | "help" | null>(null);
+  const [dialog, setDialog] = useState<"docs" | "help" | "luogu" | null>(null);
   const [busy, setBusy] = useState("");
   const [split, setSplit] = useState(() => Number(localStorage.getItem("icpc-split")) || 50);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -106,6 +108,63 @@ export default function App() {
     [update],
   );
   const onImage = useCallback(async (f: File) => (await addImages([f]))[0], [addImages]);
+
+  // Luogu statements: download their (CORS-enabled) hosted images, then fill
+  // the problem `targetId` with the first one and insert the rest after it.
+  const importLuogu = useCallback(
+    async (ps: LuoguProblem[], targetId: string | null) => {
+      const fields = (p: LuoguProblem) => [p.legend, p.input, p.output, p.notes];
+      const urls = [...new Set(ps.flatMap((p) => fields(p).flatMap(remoteImages)))];
+      const names = new Map<string, string>();
+      const failed: string[] = [];
+      if (urls.length) {
+        setBusy(`下载图片 0/${urls.length}…`);
+        const files: [string, File][] = [];
+        for (const [k, url] of urls.entries()) {
+          try {
+            const r = await fetch(url, { mode: "cors" });
+            const blob = await r.blob();
+            if (!r.ok || !blob.type.startsWith("image/")) throw new Error(String(r.status));
+            const base = decodeURIComponent(new URL(url).pathname.split("/").pop() || "image") || "image";
+            files.push([url, new File([blob], base, { type: blob.type })]);
+          } catch {
+            failed.push(url);
+          }
+          setBusy(`下载图片 ${k + 1}/${urls.length}…`);
+        }
+        const added = await addImages(files.map(([, f]) => f));
+        files.forEach(([url], i) => names.set(url, added[i]));
+        setBusy("");
+      }
+      const fix = (s: string) => {
+        for (const [url, name] of names) s = s.split(url).join(name);
+        return s;
+      };
+      const made = ps.map((p) => ({
+        title: p.title,
+        legend: fix(p.legend),
+        input: fix(p.input),
+        output: fix(p.output),
+        notes: fix(p.notes),
+        samples: p.samples.length ? p.samples.map((s) => newSample(s)) : [newSample()],
+      }));
+      const fresh = made.map((m) => newProblem(m));
+      const into = targetId !== null && !!docRef.current?.problems.some((q) => q.id === targetId);
+      update((d) => {
+        const problems = [...d.problems];
+        const at = into ? problems.findIndex((q) => q.id === targetId) : -1;
+        if (at >= 0) {
+          problems[at] = { ...problems[at], ...made[0] };
+          problems.splice(at + 1, 0, ...fresh.slice(1));
+        } else problems.push(...fresh);
+        return { ...d, problems };
+      });
+      setTab({ kind: "problem", id: into ? targetId! : fresh[0].id });
+      if (failed.length)
+        alert(`${failed.length} 张图片下载失败，题面里仍是外链（PDF 中会显示为缺失图片），请手动下载后在“图片”页上传：\n` + failed.join("\n"));
+    },
+    [addImages, update],
+  );
 
   const switchTo = (d: ContestDoc) => {
     if (docRef.current) void saveDoc(docRef.current);
@@ -295,6 +354,9 @@ export default function App() {
           >
             + 添加题目
           </button>
+          <button type="button" className="nav-item add" onClick={() => setDialog("luogu")}>
+            + 从洛谷导入
+          </button>
           <div className="nav-title">资源</div>
           <button
             type="button"
@@ -326,6 +388,7 @@ export default function App() {
               problem={problem}
               index={problemIndex}
               onImage={onImage}
+              onLuogu={(ps) => void importLuogu(ps, problem.id)}
               onChange={(patch) => setProblem(problem.id, patch)}
               onMove={(delta) =>
                 update((d) => {
@@ -381,6 +444,16 @@ export default function App() {
         />
       )}
       {dialog === "help" && <HelpDialog onClose={() => setDialog(null)} />}
+      {dialog === "luogu" && (
+        <LuoguDialog
+          current={problem ? problem.title || "" : null}
+          onClose={() => setDialog(null)}
+          onImport={(ps, intoCurrent) => {
+            setDialog(null);
+            void importLuogu(ps, intoCurrent && problem ? problem.id : null);
+          }}
+        />
+      )}
     </div>
   );
 }

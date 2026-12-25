@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorView } from "@codemirror/view";
@@ -12,13 +12,26 @@ interface Props {
   hint?: string;
   /** Upload a pasted / dropped image and return the name to reference it by. */
   onImage?: (file: File) => Promise<string>;
+  /** Gets pasted text first; return true to swallow the paste (e.g. a Luogu problem). */
+  onPasteText?: (text: string) => boolean;
 }
 
 function imageFiles(list: FileList | null | undefined): File[] {
   return Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
 }
 
-export default function MarkdownField({ label, value, onChange, placeholder, minHeight = 90, hint, onImage }: Props) {
+export default function MarkdownField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  minHeight = 90,
+  hint,
+  onImage,
+  onPasteText,
+}: Props) {
+  const pasteText = useRef(onPasteText);
+  pasteText.current = onPasteText;
   const extensions = useMemo(() => {
     const insertImages = (view: EditorView, files: File[], pos?: number) => {
       if (!onImage) return;
@@ -37,6 +50,11 @@ export default function MarkdownField({ label, value, onChange, placeholder, min
       EditorView.domEventHandlers({
         paste(e, view) {
           const files = imageFiles(e.clipboardData?.files);
+          const text = e.clipboardData?.getData("text/plain");
+          if (!files.length && text && pasteText.current?.(text)) {
+            e.preventDefault();
+            return true;
+          }
           if (!files.length || !onImage) return false;
           e.preventDefault();
           insertImages(view, files);

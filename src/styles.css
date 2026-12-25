@@ -769,3 +769,12 @@ button.linklike {
   gap: 8px;
   margin-top: 14px;
 }
+
+textarea.luogu-input {
+  width: 100%;
+  min-height: 240px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  margin: 6px 0 10px;
+  resize: vertical;
+}
