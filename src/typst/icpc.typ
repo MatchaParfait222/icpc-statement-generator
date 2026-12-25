@@ -4,9 +4,28 @@
 
 // CJK fonts are only loaded (and listed) when the document needs them.
 #let cjk = sys.inputs.at("cjk", default: "1") == "1"
-#let serif = ("Latin Modern Roman",) + if cjk { ("Source Han Serif SC",) } else { () }
-#let sans = ("Latin Modern Sans",) + if cjk { ("Source Han Sans SC",) } else { () }
-#let mono = ("Latin Modern Mono",) + if cjk { ("Source Han Sans SC",) } else { () }
+// "ICPC Serif/Sans/Kai SC" are GB2312 subsets of Source Han Serif / Source Han
+// Sans / LXGW WenKai, renamed as the SIL OFL requires for modified versions.
+#let cjk-serif = "ICPC Serif SC"
+#let cjk-sans = "ICPC Sans SC"
+#let cjk-kai = "ICPC Kai SC"
+#let serif = ("Latin Modern Roman",) + if cjk { (cjk-serif,) } else { () }
+#let sans = ("Latin Modern Sans",) + if cjk { (cjk-sans,) } else { () }
+#let mono = ("Latin Modern Mono",) + if cjk { (cjk-sans,) } else { () }
+
+// CJK fonts have no italics: emphasized CJK text is set in Kai (楷体), as in
+// Chinese typesetting (ctex does the same for \emph). Latin text stays italic.
+#let cjk-emph(body) = {
+  show emph: it => context {
+    let fonts = text.font
+    let fonts = if type(fonts) == array { fonts } else { (fonts,) }
+    // Typst reports family names in lower case.
+    let swap = (lower(cjk-serif), lower(cjk-sans))
+    set text(font: fonts.map(f => if type(f) == str and lower(f) in swap { cjk-kai } else { f }))
+    it
+  }
+  body
+}
 #let math-font = ("Latin Modern Math",)
 
 #let i18n = (
@@ -289,6 +308,7 @@
 
   set document(title: c.title)
   show: unicode-scripts
+  show: cjk-emph
   set text(
     font: serif,
     size: c.fontSize * 1pt,

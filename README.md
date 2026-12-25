@@ -18,8 +18,9 @@
 - 封面（比赛名、副标题、日期地点、Logo、题目列表）和封面后的说明页（版权、规则等）。
 - **Markdown**：GFM 表格、列表、任务列表、脚注、代码块（带高亮）、引用；`$…$` / `$$…$$` LaTeX 公式（由 [MiTeX](https://github.com/mitex-rs/mitex) 转换）。
 - 图片：上传，或直接粘贴、拖进编辑框；用 `![](a.png "width=40% right")` 控制尺寸和对齐。
+- 表格合并单元格（兼容洛谷 / cnoi 写法）：单元格只写 `^` 表示与上方合并，只写 `<` 表示与左侧合并；表格前的 `::cute-table{tuack}` 行会被识别。
 - **交互题**：样例写成 `<` / `>` 开头的交互过程，左右两栏交错排版。
-- 英文 / 中文标签（Input / 输入格式 等）；中文内容会自动按需加载思源宋体 / 思源黑体。
+- 英文 / 中文标签（Input / 输入格式 等）；中文内容会自动按需加载中文字体（由思源宋体 / 思源黑体 / 霞鹜文楷裁剪而来），中文强调（`*斜体*`）用楷体排版。
 - 实时预览，错误会定位到具体题目和字段。
 - 自动保存在浏览器（IndexedDB），支持多个文档；JSON 导入导出（图片一起打包）。
 - 导出 **Typst 项目 zip**（模板 + 内容 + 字体），可以用 Typst CLI 本地编译、继续修改。
@@ -34,6 +35,7 @@
 | ```` ```cpp ```` | 代码块 |
 | ```` ```typst-render ```` | 原样插入 Typst 代码 |
 | 单独一行 `<pagebreak/>` | 强制分页 |
+| 表格单元格写 `^` / `<` | 与上方 / 左侧单元格合并 |
 | `[^1]` + `[^1]: …` | 脚注 |
 
 时间限制、空间限制填纯数字时会按版式自动格式化（`1` → `1s` / `1 second` / `1 秒`，`256` → `256 MB` / `256 megabytes` / `256 MiB`），也可以直接写任意文字。
@@ -65,7 +67,7 @@ src/
   compiler/             Web Worker 里的 typst.ts 编译器、SVG 预览处理
   components/           React 界面
 public/
-  fonts/                Latin Modern 字体；cjk/ 为裁剪到 GB2312 字符集的思源宋体/黑体
+  fonts/                Latin Modern 字体；cjk/ 为裁剪到 GB2312 字符集并改名的中文字体（见 cjk/README.md）
   typst-packages/       自托管的 Typst 包（mitex），不依赖 packages.typst.org
 scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 ```
@@ -75,6 +77,6 @@ scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 代码使用 MIT 许可。附带的第三方资源：
 
 - Latin Modern 字体：GUST Font License
-- 思源宋体 / 思源黑体（Source Han Serif / Sans，已裁剪子集）：SIL Open Font License 1.1，见 `public/fonts/cjk/LICENSE-OFL.txt`
+- 中文字体子集 ICPC Serif SC / ICPC Sans SC / ICPC Kai SC：分别裁剪自思源宋体、思源黑体（Adobe）和霞鹜文楷（LXGW），按 SIL Open Font License 1.1 的要求改了字体名，详见 `public/fonts/cjk/README.md`
 - MiTeX：Apache-2.0
 - typst.ts：Apache-2.0

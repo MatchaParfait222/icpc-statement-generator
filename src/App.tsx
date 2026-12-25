@@ -166,10 +166,11 @@ export default function App() {
         "latinmodern-math.otf",
         ...(built.needsCJK
           ? [
-              "cjk/SourceHanSerifSC-Regular.otf",
-              "cjk/SourceHanSerifSC-Bold.otf",
-              "cjk/SourceHanSansSC-Regular.otf",
-              "cjk/SourceHanSansSC-Bold.otf",
+              "cjk/ICPCSerifSC-Regular.otf",
+              "cjk/ICPCSerifSC-Bold.otf",
+              "cjk/ICPCSansSC-Regular.otf",
+              "cjk/ICPCSansSC-Bold.otf",
+              "cjk/ICPCKaiSC-Regular.ttf",
             ]
           : []),
       ];

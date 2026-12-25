@@ -8,7 +8,8 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import type { Root, RootContent, PhrasingContent, TableRow, ListItem } from "mdast";
+import remarkCjkFriendly from "remark-cjk-friendly";
+import type { Root, RootContent, PhrasingContent, ListItem, Table, TableCell } from "mdast";
 
 export interface ConvertOptions {
   /** Map an image URL from Markdown to a path in the Typst virtual file
@@ -21,7 +22,30 @@ export interface ConvertResult {
   warnings: string[];
 }
 
-const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
+// remark-cjk-friendly: `*强调。*后文`、`这是*“引号”*` 等紧挨中文标点的强调也能识别。
+const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkCjkFriendly);
+
+/**
+ * Luogu-style table directive: a line `::cute-table` / `::cute-table{tuack}`
+ * right before a table. Its merge syntax (`^` / `<` cells) is supported for
+ * every table, so the line itself is simply dropped (outside code fences).
+ */
+function stripTableDirectives(md: string): string {
+  let fence: string | null = null;
+  return md
+    .split("\n")
+    .map((line) => {
+      const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+      if (f) {
+        if (fence === null) fence = f[1][0];
+        else if (f[1][0] === fence) fence = null;
+        return line;
+      }
+      if (fence === null && /^\s*::cute-table(\{[^}]*\})?\s*$/.test(line)) return "";
+      return line;
+    })
+    .join("\n");
+}
 
 /** Escape a JS string as a Typst string literal (including quotes). */
 export function typstString(s: string): string {
@@ -177,8 +201,72 @@ function listItem(item: ListItem, ctx: Ctx): string {
   return `[${body}]`;
 }
 
-function tableRow(row: TableRow, ctx: Ctx): string[] {
-  return row.children.map((c) => `[${inlines(c.children, ctx)}]`);
+interface GridCell {
+  node: TableCell | null;
+  mark: "" | "^" | "<";
+  removed: boolean;
+  rowspan: number;
+  colspan: number;
+}
+
+function cellMark(c: TableCell | null): GridCell["mark"] {
+  if (!c || c.children.length !== 1 || c.children[0].type !== "text") return "";
+  const t = c.children[0].value.trim();
+  return t === "^" || t === "<" ? t : "";
+}
+
+/**
+ * GFM table with cell merging (Luogu cute-table / cnoi syntax):
+ * a cell containing only `<` merges into the cell on its left,
+ * a cell containing only `^` merges into the cell above.
+ */
+function table(node: Table, ctx: Ctx): string {
+  const cols = Math.max(...node.children.map((r) => r.children.length));
+  const grid: GridCell[][] = node.children.map((r) =>
+    Array.from({ length: cols }, (_, c) => {
+      const cell = r.children[c] ?? null;
+      return { node: cell, mark: cellMark(cell), removed: false, rowspan: 1, colspan: 1 };
+    }),
+  );
+  // `<`: right to left, so chains accumulate into the leftmost cell.
+  for (const row of grid)
+    for (let c = cols - 1; c > 0; c--)
+      if (row[c].mark === "<" && !row[c - 1].removed) {
+        row[c].removed = true;
+        row[c - 1].colspan += row[c].colspan;
+      }
+  // `^`: bottom to top. Never merge into the header row (Typst cannot span
+  // a header cell into the body).
+  for (let r = grid.length - 1; r >= 2; r--)
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      const up = grid[r - 1][c];
+      if (cell.mark === "^" && !cell.removed && !up.removed && up.colspan === cell.colspan) {
+        cell.removed = true;
+        up.rowspan += cell.rowspan;
+      }
+    }
+  const render = (g: GridCell) => {
+    const body = g.node ? inlines(g.node.children, ctx) : "";
+    if (g.rowspan === 1 && g.colspan === 1) return `[${body}]`;
+    const args = [];
+    if (g.rowspan > 1) args.push(`rowspan: ${g.rowspan}`);
+    if (g.colspan > 1) args.push(`colspan: ${g.colspan}`);
+    return `table.cell(${args.join(", ")})[${body}]`;
+  };
+  const rowCells = (row: GridCell[]) => row.filter((g) => !g.removed).map(render);
+
+  const align = (node.align ?? []).concat(Array(cols).fill(null)).slice(0, cols);
+  // Vertically centre cells so merged (rowspan) cells look like LaTeX \multirow.
+  const alignStr = align.map((a) => (a ?? "left") + " + horizon").join(", ");
+  const [head, ...rest] = grid;
+  const cells: string[] = [];
+  if (head) cells.push(`table.header(${rowCells(head).join(", ")})`);
+  for (const r of rest) {
+    const rc = rowCells(r);
+    if (rc.length) cells.push(rc.join(", "));
+  }
+  return `#md-table(columns: ${cols}, align: (${alignStr},), ${cells.join(", ")})`;
 }
 
 function blocks(nodes: RootContent[], ctx: Ctx, tight = false): string {
@@ -215,20 +303,8 @@ function block(node: RootContent, ctx: Ctx): string {
     }
     case "math":
       return `#mitex(${typstString(tex(node.value))})`;
-    case "table": {
-      const cols = Math.max(...node.children.map((r) => r.children.length));
-      const align = (node.align ?? []).concat(Array(cols).fill(null)).slice(0, cols);
-      const alignStr = align.map((a) => (a ? (a === "center" ? "center" : a) : "auto")).join(", ");
-      const [head, ...rest] = node.children;
-      const cells: string[] = [];
-      if (head) cells.push(`table.header(${tableRow(head, ctx).join(", ")})`);
-      for (const r of rest) {
-        const row = tableRow(r, ctx);
-        while (row.length < cols) row.push("[]");
-        cells.push(row.join(", "));
-      }
-      return `#md-table(columns: ${cols}, align: (${alignStr},), ${cells.join(", ")})`;
-    }
+    case "table":
+      return table(node, ctx);
     case "html": {
       const t = node.value.trim();
       if (/^<!--[\s\S]*-->$/.test(t)) return "";
@@ -252,7 +328,7 @@ function block(node: RootContent, ctx: Ctx): string {
 }
 
 export function markdownToTypst(md: string, opts: ConvertOptions): ConvertResult {
-  const tree = processor.runSync(processor.parse(md)) as Root;
+  const tree = processor.runSync(processor.parse(stripTableDirectives(md))) as Root;
   const ctx: Ctx = { opts, warnings: [], footnotes: new Map() };
   for (const n of tree.children)
     if (n.type === "footnoteDefinition") ctx.footnotes.set(n.identifier, n.children);

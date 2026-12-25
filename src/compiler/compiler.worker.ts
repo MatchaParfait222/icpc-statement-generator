@@ -38,10 +38,11 @@ const BASE_FONTS = [
   "latinmodern-math.otf",
 ];
 const CJK_FONTS = [
-  "cjk/SourceHanSerifSC-Regular.otf",
-  "cjk/SourceHanSerifSC-Bold.otf",
-  "cjk/SourceHanSansSC-Regular.otf",
-  "cjk/SourceHanSansSC-Bold.otf",
+  "cjk/ICPCSerifSC-Regular.otf",
+  "cjk/ICPCSerifSC-Bold.otf",
+  "cjk/ICPCSansSC-Regular.otf",
+  "cjk/ICPCSansSC-Bold.otf",
+  "cjk/ICPCKaiSC-Regular.ttf",
 ];
 
 /** Packages are served from our own site instead of packages.typst.org. */
@@ -79,7 +80,7 @@ async function fetchFont(name: string): Promise<Uint8Array> {
 
 async function ensureCompiler(cjk: boolean): Promise<TypstCompiler> {
   if (compiler && (compilerHasCJK || !cjk)) return compiler;
-  post({ type: "status", status: cjk ? "正在加载中文字体（约 15 MB，仅首次）…" : "正在加载 Typst 编译器…" });
+  post({ type: "status", status: cjk ? "正在加载中文字体（约 19 MB，仅首次）…" : "正在加载 Typst 编译器…" });
   const fonts = await Promise.all([...BASE_FONTS, ...(cjk ? CJK_FONTS : [])].map(fetchFont));
   const c = createTypstCompiler();
   const am = new MemoryAccessModel();

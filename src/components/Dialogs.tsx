@@ -102,6 +102,11 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>
             强制分页：单独一行 <code>&lt;pagebreak/&gt;</code>。
           </li>
+          <li>
+            表格合并单元格：单元格里只写 <code>^</code> 表示与上方合并，只写 <code>&lt;</code> 表示与左侧合并（兼容洛谷{" "}
+            <code>::cute-table</code> 写法）。
+          </li>
+          <li>中文没有斜体，<code>*强调*</code> 中的中文会用楷体排版。</li>
         </ul>
         <h3>交互题</h3>
         <p>
