@@ -254,6 +254,38 @@
 
 // ------------------------------------------------------------------ cover ---
 
+// Cover problem list. Up to 13 problems: one centred column (as in most
+// regional problem sets); more are split column-major into 2 or 3 columns
+// (A–M | N–Z | …) with a smaller font, so 30+ problems still fit the cover.
+#let problem-list(problems, font) = {
+  let n = problems.len()
+  let ncol = if n <= 13 { 1 } else if n <= 30 { 2 } else { 3 }
+  let rows = calc.ceil(n / ncol)
+  let size = if ncol == 1 { 1.1em } else if rows <= 13 { 1.02em } else { 0.95em }
+  let gap = if rows <= 13 { 0.6em } else { 0.45em }
+  let entry(p) = (align(right, p.letter), align(left, p.title))
+  set text(font: font, size: size)
+  set par(justify: false, leading: 0.4em)
+  if ncol == 1 {
+    grid(columns: 2, column-gutter: 1.4em, row-gutter: gap, ..problems.map(entry).flatten())
+  } else {
+    let chunks = range(ncol).map(k => problems.slice(k * rows, calc.min(n, (k + 1) * rows)))
+    // Auto-width columns, centred as a whole; Typst shrinks them (wrapping long
+    // titles) only when they would not fit the page.
+    grid(
+      columns: (auto,) * ncol,
+      column-gutter: if ncol == 2 { 3.2em } else { 2.2em },
+      align: top + left,
+      ..chunks.map(ps => grid(
+        columns: (auto, auto),
+        column-gutter: 0.9em,
+        row-gutter: gap,
+        ..ps.map(entry).flatten(),
+      )),
+    )
+  }
+}
+
 #let cover-page(c, lb) = page(header: none, footer: none, {
   let title-font = if c.style == "modern" { sans } else { serif }
   set align(center)
@@ -280,13 +312,7 @@
   if c.coverProblemList and c.problems.len() > 0 {
     text(font: title-font, size: 1.6em, weight: "bold", lb.problems)
     v(0.2em)
-    text(font: title-font, size: 1.1em, grid(
-      columns: 2,
-      column-gutter: 1.4em,
-      row-gutter: 0.6em,
-      align: (center, left),
-      ..c.problems.map(p => (p.letter, p.title)).flatten(),
-    ))
+    problem-list(c.problems, title-font)
   }
   v(1.5cm)
 })
@@ -396,7 +422,9 @@
   if c.cover { cover-page(c, lb) }
   if c.front != none { front-page(c) }
 
-  for (i, p) in c.problems.enumerate() {
+  // Problems marked `skip` (preview of a single problem) only appear on the cover.
+  let shown = c.problems.filter(p => not p.at("skip", default: false))
+  for (i, p) in shown.enumerate() {
     if i > 0 or c.cover or c.front != none {
       pagebreak(weak: true, to: if c.oddPageStart { "odd" } else { none })
     }

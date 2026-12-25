@@ -1,4 +1,4 @@
-import { buildContest, type BuildOutput } from "../build.ts";
+import { buildContest, type BuildOutput, type BuildScope } from "../build.ts";
 import type { ContestDoc, ImageAsset } from "../types.ts";
 import type { CompileJob, Diagnostic, WorkerResponse } from "./protocol.ts";
 
@@ -26,8 +26,11 @@ function imageBytes(img: ImageAsset): Uint8Array {
   return b;
 }
 
-export function prepare(doc: ContestDoc): { built: BuildOutput; binaries: Record<string, Uint8Array> } {
-  const built = buildContest(doc);
+export function prepare(
+  doc: ContestDoc,
+  scope: BuildScope = {},
+): { built: BuildOutput; binaries: Record<string, Uint8Array> } {
+  const built = buildContest(doc, scope);
   const binaries: Record<string, Uint8Array> = {};
   for (const name of built.images) {
     const img = doc.images.find((i) => i.name === name);
@@ -108,9 +111,9 @@ export class CompilerClient {
     for (const l of this.listeners) l(s);
   }
 
-  async compile(doc: ContestDoc, format: "svg" | "pdf"): Promise<CompileOutcome> {
+  async compile(doc: ContestDoc, format: "svg" | "pdf", scope: BuildScope = {}): Promise<CompileOutcome> {
     const t0 = performance.now();
-    const { built, binaries } = prepare(doc);
+    const { built, binaries } = prepare(doc, scope);
     const job: CompileJob = {
       id: ++this.seq,
       format,

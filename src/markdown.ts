@@ -9,6 +9,8 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkCjkFriendly from "remark-cjk-friendly";
+import remarkDirective from "remark-directive";
+import type { ContainerDirective, LeafDirective, TextDirective } from "mdast-util-directive";
 import type { Root, RootContent, PhrasingContent, ListItem, Table, TableCell } from "mdast";
 
 export interface ConvertOptions {
@@ -23,7 +25,13 @@ export interface ConvertResult {
 }
 
 // remark-cjk-friendly: `*强调。*后文`、`这是*“引号”*` 等紧挨中文标点的强调也能识别。
-const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkCjkFriendly);
+// remark-directive: Luogu's `:::info[title]`, `:::align{center}`, `:::epigraph[…]`, `::cute-table`.
+const processor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkMath)
+  .use(remarkDirective)
+  .use(remarkCjkFriendly);
 
 /**
  * Luogu-style table directive: a line `::cute-table` / `::cute-table{tuack}`
@@ -114,6 +122,59 @@ interface Ctx {
   opts: ConvertOptions;
   warnings: string[];
   footnotes: Map<string, RootContent[]>;
+  /** The Markdown source, to restore directives that are not meant as such. */
+  source: string;
+}
+
+/** The original Markdown text of a node. */
+function sourceOf(node: { position?: { start: { offset?: number }; end: { offset?: number } } }, ctx: Ctx): string {
+  const a = node.position?.start.offset;
+  const b = node.position?.end.offset;
+  return a !== undefined && b !== undefined ? ctx.source.slice(a, b) : "";
+}
+
+const CALLOUTS = new Set(["info", "success", "warning", "error"]);
+
+/** Luogu container directives. Unknown ones just render their content. */
+function containerDirective(node: ContainerDirective, ctx: Ctx): string {
+  const [first, ...others] = node.children;
+  const hasLabel = first?.type === "paragraph" && (first.data as { directiveLabel?: boolean } | undefined)?.directiveLabel;
+  const label = hasLabel ? inlines(first.children, ctx) : null;
+  const body = blocks(hasLabel ? others : node.children, ctx);
+  const attrs = node.attributes ?? {};
+  const name = node.name.toLowerCase();
+  if (CALLOUTS.has(name))
+    return `#md-callout(${typstString(name)}, title: ${label !== null ? `[${label}]` : "none"})[${body}]`;
+  if (name === "align") {
+    const where = ["center", "right", "left"].find((k) => k in attrs) ?? "center";
+    return `#md-align(${where})[${body}]`;
+  }
+  if (name === "epigraph") return `#md-epigraph(attribution: ${label !== null ? `[${label}]` : "none"})[${body}]`;
+  ctx.warnings.push(`不认识的指令 :::${node.name}，按普通内容显示`);
+  return label !== null ? `#strong[${label}];\n\n${body}` : body;
+}
+
+function leafDirective(node: LeafDirective, ctx: Ctx): string {
+  if (node.name === "cute-table") return ""; // the table itself follows
+  if (node.name === "bilibili" && node.children.length)
+    return video(node.children.map((c) => ("value" in c ? c.value : "")).join(""));
+  return escapeText(sourceOf(node, ctx));
+}
+
+/** Luogu has no inline directives, so `12:30` or `a:b` must stay plain text. */
+function textDirective(node: TextDirective, ctx: Ctx): string {
+  return escapeText(sourceOf(node, ctx));
+}
+
+/** Bilibili videos (Luogu: `![](bilibili:BV…)`) cannot play on paper: show a link. */
+function video(id: string): string {
+  const v = id.trim().replace(/^bilibili:/i, "");
+  const url = /^av\d+$/i.test(v)
+    ? `https://www.bilibili.com/video/${v}`
+    : /^https?:/i.test(v)
+      ? v
+      : `https://www.bilibili.com/video/${v}`;
+  return `#md-video(${typstString(url)}, ${typstString(v)})`;
 }
 
 function inlines(nodes: PhrasingContent[], ctx: Ctx): string {
@@ -147,6 +208,8 @@ function inline(node: PhrasingContent, ctx: Ctx): string {
     }
     case "html":
       return htmlInline(node.value);
+    case "textDirective":
+      return textDirective(node, ctx);
     default: {
       const n = node as { type: string; value?: string };
       ctx.warnings.push(`不支持的 Markdown 元素：${n.type}`);
@@ -180,6 +243,7 @@ function parseImageAttrs(title: string) {
 }
 
 function image(url: string, title: string, alt: string, ctx: Ctx, isInline: boolean): string {
+  if (/^bilibili:/i.test(url.trim())) return isInline ? video(url) + ";" : video(url);
   const path = ctx.opts.resolveImage(url);
   if (!path) {
     ctx.warnings.push(`找不到图片：${url}（请先在“图片”页上传同名文件）`);
@@ -299,7 +363,21 @@ function block(node: RootContent, ctx: Ctx): string {
       const lang = (node.lang ?? "").trim();
       if (lang === "typst-render" || lang === "typ-render") return node.value;
       if (lang === "math" || lang === "latex-math") return `#mitex(${typstString(tex(node.value))})`;
-      return `#md-codeblock(${typstString(node.value)}, lang: ${lang ? typstString(lang) : "none"})`;
+      // Luogu code block options: ```cpp line-numbers lines=5-6
+      const meta = node.meta ?? "";
+      const args = [typstString(node.value), `lang: ${lang ? typstString(lang) : "none"}`];
+      if (/(^|\s)line-numbers(\s|$)/.test(meta)) args.push("numbers: true");
+      const lines = /(?:^|\s)lines=([\d,\-\s]+)/.exec(meta);
+      if (lines) {
+        const hl: number[] = [];
+        for (const part of lines[1].split(",")) {
+          const [a, b] = part.split("-").map((x) => parseInt(x, 10));
+          if (!Number.isFinite(a)) continue;
+          for (let i = a; i <= (Number.isFinite(b) ? b : a) && i < a + 1000; i++) hl.push(i);
+        }
+        if (hl.length) args.push(`highlight: (${hl.join(", ")},)`);
+      }
+      return `#md-codeblock(${args.join(", ")})`;
     }
     case "math":
       return `#mitex(${typstString(tex(node.value))})`;
@@ -314,6 +392,10 @@ function block(node: RootContent, ctx: Ctx): string {
       ctx.warnings.push("HTML 块会按纯文本显示");
       return escapeText(node.value);
     }
+    case "containerDirective":
+      return containerDirective(node, ctx);
+    case "leafDirective":
+      return leafDirective(node, ctx);
     case "footnoteDefinition":
       return ""; // rendered at the reference
     case "definition":
@@ -328,8 +410,9 @@ function block(node: RootContent, ctx: Ctx): string {
 }
 
 export function markdownToTypst(md: string, opts: ConvertOptions): ConvertResult {
-  const tree = processor.runSync(processor.parse(stripTableDirectives(md))) as Root;
-  const ctx: Ctx = { opts, warnings: [], footnotes: new Map() };
+  const source = stripTableDirectives(md);
+  const tree = processor.runSync(processor.parse(source)) as Root;
+  const ctx: Ctx = { opts, warnings: [], footnotes: new Map(), source };
   for (const n of tree.children)
     if (n.type === "footnoteDefinition") ctx.footnotes.set(n.identifier, n.children);
   return { typst: blocks(tree.children, ctx), warnings: ctx.warnings };

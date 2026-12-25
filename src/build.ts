@@ -65,7 +65,16 @@ export function parseInteraction(text: string): { dir: "read" | "write"; text: s
   return rows;
 }
 
-export function buildContest(doc: ContestDoc): BuildOutput {
+/** Restrict what is typeset, for a fast preview of large problem sets. */
+export interface BuildScope {
+  /** Indices of the problems whose statements are typeset (others keep only
+   * their letter and title, e.g. for the cover list). Undefined = all. */
+  only?: number[];
+  /** Typeset cover and front matter (if enabled in the settings). */
+  frontPages?: boolean;
+}
+
+export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutput {
   const { settings: s } = doc;
   const warnings: string[] = [];
   const sources: Record<string, string> = {};
@@ -95,6 +104,7 @@ export function buildContest(doc: ContestDoc): BuildOutput {
 
   const problems = doc.problems.map((p: Problem, i: number) => {
     const letter = p.letter.trim() || problemLetter(i);
+    if (scope.only && !scope.only.includes(i)) return { letter, title: p.title, skip: true };
     const where = `题目 ${letter}`;
     const dir = `/p/${i}`;
     return {
@@ -128,7 +138,8 @@ export function buildContest(doc: ContestDoc): BuildOutput {
     headerImage = imagePath(s.headerImage);
   }
 
-  const front = md("/front.typ", s.frontMatter, "封面后页面");
+  const frontPages = scope.frontPages ?? true;
+  const front = frontPages ? md("/front.typ", s.frontMatter, "封面后页面") : null;
 
   const contest = {
     style: s.style,
@@ -142,7 +153,7 @@ export function buildContest(doc: ContestDoc): BuildOutput {
     headerImage,
     coverImages,
     coverImageHeight: Math.max(0.5, Math.min(15, Number(s.coverImageHeight) || 3)),
-    cover: s.cover,
+    cover: s.cover && frontPages,
     coverProblemList: s.coverProblemList,
     front,
     frontTitle: s.frontMatterTitle,

@@ -1,6 +1,6 @@
 // Compile a contest JSON (or the built-in example) to PDF with the Node
 // version of typst.ts. Usage:
-//   node scripts/compile-example.ts [contest.json | example] [out.pdf] [--style classic] [--lang zh]
+//   node scripts/compile-example.ts [contest.json | example] [out.pdf] [--style classic] [--lang zh] [--only 3]
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +21,7 @@ const flag = (name: string) => {
 };
 const style = flag("--style");
 const lang = flag("--lang");
+const only = flag("--only"); // e.g. --only 7  (preview a single problem, 0-based)
 const [input, output = "out.pdf"] = args;
 
 const doc = input && input !== "example" ? normalizeContest(JSON.parse(readFileSync(input, "utf8"))) : exampleContest();
@@ -29,7 +30,7 @@ if (lang) doc.settings.lang = lang as "en" | "zh";
 
 const ws = mkdtempSync(join(tmpdir(), "icpc-"));
 cpSync(join(root, "src/typst"), join(ws, "template"), { recursive: true });
-const built = buildContest(doc);
+const built = buildContest(doc, only !== undefined ? { only: [Number(only)], frontPages: false } : {});
 for (const [p, src] of Object.entries(built.sources)) {
   mkdirSync(dirname(join(ws, p)), { recursive: true });
   writeFileSync(join(ws, p), src);

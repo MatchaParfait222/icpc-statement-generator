@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import type { ContestDoc } from "../types.ts";
 import { getCompiler, type CompileOutcome } from "../compiler/client.ts";
+import type { BuildScope } from "../build.ts";
 import type { Diagnostic } from "../compiler/protocol.ts";
 import { layoutSvg } from "../compiler/svg.ts";
 
 interface Props {
   doc: ContestDoc;
+  /** Index of the problem being edited, or null (settings / images tab). */
+  focus: number | null;
 }
 
-export default function Preview({ doc }: Props) {
+export type PreviewMode = "auto" | "all" | "current";
+/** In "auto" mode, problem sets larger than this preview one problem at a time. */
+const AUTO_LIMIT = 8;
+
+function previewScope(doc: ContestDoc, mode: PreviewMode, focus: number | null): BuildScope | null {
+  const partial = mode === "current" || (mode === "auto" && doc.problems.length > AUTO_LIMIT);
+  if (!partial) return null;
+  if (focus !== null && focus < doc.problems.length) return { only: [focus], frontPages: false };
+  return { only: doc.problems.length ? [0] : [], frontPages: true };
+}
+
+export default function Preview({ doc, focus }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState(getCompiler().status);
@@ -16,16 +30,23 @@ export default function Preview({ doc }: Props) {
   const [result, setResult] = useState<CompileOutcome | null>(null);
   const [zoom, setZoom] = useState(() => Number(localStorage.getItem("icpc-zoom")) || 100);
   const [pages, setPages] = useState(0);
-  const latest = useRef(doc);
+  const [mode, setMode] = useState<PreviewMode>(
+    () => (localStorage.getItem("icpc-preview-mode") as PreviewMode | null) ?? "auto",
+  );
+  const scope = previewScope(doc, mode, focus);
+  const scopeKey = JSON.stringify(scope);
+  const latest = useRef({ doc, scope, scopeKey });
+  const shownKey = useRef<string | null>(null);
   const running = useRef(false);
   const dirty = useRef(false);
 
   useEffect(() => getCompiler().onStatus(setStatus), []);
   useEffect(() => localStorage.setItem("icpc-zoom", String(zoom)), [zoom]);
+  useEffect(() => localStorage.setItem("icpc-preview-mode", mode), [mode]);
 
   // Debounced compilation; at most one job in flight, always ends with the latest doc.
   useEffect(() => {
-    latest.current = doc;
+    latest.current = { doc, scope, scopeKey };
     const run = async () => {
       if (running.current) {
         dirty.current = true;
@@ -38,13 +59,17 @@ export default function Preview({ doc }: Props) {
         await c.ready;
         do {
           dirty.current = false;
-          const out = await c.compile(latest.current, "svg");
+          const job = latest.current;
+          const out = await c.compile(job.doc, "svg", job.scope ?? {});
           setResult(out);
           if (out.ok && out.svg && host.current) {
             const svg = layoutSvg(out.svg);
             if (svg) {
               host.current.replaceChildren(svg);
               setPages(Number(svg.getAttribute("data-pages")) || 0);
+              // Jump to the top when switching to another problem.
+              if (shownKey.current !== job.scopeKey && scroller.current) scroller.current.scrollTop = 0;
+              shownKey.current = job.scopeKey;
             }
           }
         } while (dirty.current);
@@ -62,7 +87,8 @@ export default function Preview({ doc }: Props) {
     };
     const t = setTimeout(run, 350);
     return () => clearTimeout(t);
-  }, [doc]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, scopeKey]);
 
   const errors = result?.diagnostics.filter((d) => d.severity === "error") ?? [];
   const warns: (Diagnostic | string)[] = [
@@ -85,6 +111,16 @@ export default function Preview({ doc }: Props) {
                   : "等待编译…")}
         </span>
         <span className="spacer" />
+        <select
+          className="preview-mode"
+          value={mode}
+          onChange={(e) => setMode(e.target.value as PreviewMode)}
+          title={`题目较多时只预览正在编辑的题，编辑更流畅。“自动”：超过 ${AUTO_LIMIT} 题时只预览当前题。下载 PDF 总是生成整本。`}
+        >
+          <option value="auto">预览：自动</option>
+          <option value="all">预览：整本</option>
+          <option value="current">预览：仅当前题</option>
+        </select>
         <button type="button" onClick={() => setZoom((z) => Math.max(40, z - 10))} title="缩小">
           −
         </button>
@@ -108,6 +144,17 @@ export default function Preview({ doc }: Props) {
               <b>提示</b> {typeof d === "string" ? d : `${describePath(d.path)} ${d.message}`}
             </div>
           ))}
+        </div>
+      )}
+      {scope && (
+        <div className="preview-note">
+          {focus !== null
+            ? "只预览当前题（页码以下载的整本 PDF 为准）"
+            : "只预览封面、说明页和第一题"}
+          {" · "}
+          <button type="button" className="linklike" onClick={() => setMode("all")}>
+            预览整本
+          </button>
         </div>
       )}
       <div className="preview-scroll" ref={scroller}>

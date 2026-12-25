@@ -108,6 +108,28 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           </li>
           <li>中文没有斜体，<code>*强调*</code> 中的中文会用楷体排版。</li>
         </ul>
+        <h3>洛谷扩展语法</h3>
+        <ul>
+          <li>
+            提示框：<code>:::info[标题]</code> … <code>:::</code>，还有 <code>success</code> / <code>warning</code> /{" "}
+            <code>error</code>；<code>{"{open}"}</code> 可写可不写（PDF 中总是展开）。嵌套时外层多加一个冒号，如{" "}
+            <code>::::info</code>。
+          </li>
+          <li>
+            对齐：<code>:::align{"{center}"}</code> / <code>:::align{"{right}"}</code>；题记：<code>:::epigraph[——出处]</code>。
+          </li>
+          <li>
+            代码块参数：<code>```cpp line-numbers lines=2-3</code>（行号、高亮第 2–3 行）。
+          </li>
+          <li>
+            B 站视频 <code>![](bilibili:BV…)</code> 在 PDF 中显示为链接。
+          </li>
+        </ul>
+        <h3>题目很多时</h3>
+        <p>
+          超过 8 题时，预览默认只显示正在编辑的那一题（在“比赛设置”页时显示封面和第一题），编辑更流畅；可以在预览栏切换“整本”。
+          下载 PDF 总是生成整本。封面题目列表会按题数自动排成一到三栏。
+        </p>
         <h3>交互题</h3>
         <p>
           勾选“交互题”后，样例写成交互过程：<code>&lt;</code> 开头的行是选手程序<b>读入</b>的，<code>&gt;</code>

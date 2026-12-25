@@ -377,7 +377,7 @@ export default function App() {
         <div className="divider" onMouseDown={startDrag} title="拖动调整宽度" />
 
         <section className="preview-pane" style={{ flexBasis: `${100 - split}%` }}>
-          <Preview doc={doc} />
+          <Preview doc={doc} focus={problemIndex >= 0 ? problemIndex : null} />
         </section>
       </main>
 
