@@ -316,8 +316,10 @@
   let n = problems.len()
   let ncol = if n <= 13 { 1 } else if n <= 30 { 2 } else { 3 }
   let rows = calc.ceil(n / ncol)
-  let size = if ncol == 1 { 1.1em } else if rows <= 13 { 1.02em } else { 0.95em }
-  let gap = if rows <= 13 { 0.6em } else { 0.45em }
+  // The cover has room for ~16 rows at full size; only shrink beyond that
+  // (and a little for three columns, which are narrow).
+  let size = if rows > 16 { 0.88em } else if ncol == 3 { 0.9em } else { 1.1em }
+  let gap = if rows > 16 { 0.42em } else { 0.6em }
   let entry(p) = (align(right, p.letter), align(left, p.title))
   set text(font: font, size: size)
   set par(justify: false, leading: 0.4em)
@@ -329,7 +331,7 @@
     // titles) only when they would not fit the page.
     grid(
       columns: (auto,) * ncol,
-      column-gutter: if ncol == 2 { 3.2em } else { 2.2em },
+      column-gutter: if ncol == 2 { 3.2em } else { 1.8em },
       align: top + left,
       ..chunks.map(ps => grid(
         columns: (auto, auto),
@@ -344,20 +346,23 @@
 #let cover-page(c, lb, hf) = page(header: none, footer: none, {
   set align(center)
   v(1.2cm)
-  text(font: hf, size: 2.6em, weight: if c.layout.headingFont == "sans" { "regular" } else { "bold" }, par(
-    justify: false,
-    leading: 0.45em,
-    c.title,
-  ))
-  if c.subtitle != "" {
-    v(0.4em)
-    text(size: 1.25em, emph(c.subtitle))
+  // Title, subtitle and date as one tight group.
+  {
+    set par(justify: false)
+    let dl = (c.date, c.location).filter(x => x != "")
+    stack(
+      text(font: hf, size: 2.6em, weight: if c.layout.headingFont == "sans" { "regular" } else { "bold" }, par(
+        leading: 0.4em,
+        c.title,
+      )),
+      ..if c.subtitle != "" { (1.5em, text(size: 1.25em, emph(c.subtitle))) },
+      ..if dl.len() > 0 { (if c.subtitle != "" { 0.6em } else { 1.5em }, text(size: 1.15em, dl.join("  ·  "))) },
+    )
   }
-  let dl = (c.date, c.location).filter(x => x != "")
-  if dl.len() > 0 {
-    v(0.2em)
-    text(size: 1.15em, dl.join("  ·  "))
-  }
+  // Many problems and no pictures: the list sits in the middle of the free
+  // space instead of at the bottom, far from the title.
+  let many = c.coverProblemList and c.problems.len() > 13
+  let centred-list = many and c.coverImages.len() == 0
   v(1fr)
   if c.coverImages.len() > 0 {
     stack(dir: ltr, spacing: 1cm, ..c.coverImages.map(path => box(image(path, height: c.coverImageHeight * 1cm))))
@@ -368,7 +373,7 @@
     v(0.2em)
     problem-list(c.problems, hf)
   }
-  v(1.5cm)
+  if centred-list { v(1.2fr) } else { v(1.5cm) }
 })
 
 #let front-page(c, hf) = page(header: none, footer: none, {
