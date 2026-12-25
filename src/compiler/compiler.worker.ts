@@ -162,10 +162,10 @@ async function compile(job: CompileJob) {
     r.manipulateData({ renderSession: session, action: "reset", data: res.result! });
     return r.renderSvg({
       renderSession: session,
-      data_selection: { body: true, defs: true, css: true, js: false },
+      data_selection: { body: true, defs: true, css: false, js: false },
     });
   });
-  post({ type: "result", id: job.id, ok: true, diagnostics, svg });
+  post({ type: "result", id: job.id, ok: true, diagnostics, svg: stripSelectionLayer(svg) });
 }
 
 let queue: Promise<void> = Promise.resolve();
@@ -198,3 +198,14 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     });
   }
 };
+
+/**
+ * typst.ts puts an invisible HTML text layer (<foreignObject><div class="tsel">)
+ * over every text run, for its own viewer script. Without that script the
+ * layer only gets in the way: its divs are `position: fixed; width: 100%;
+ * height: 100%` and covered the whole window, swallowing clicks on the
+ * toolbar. It is also a large part of the SVG, so drop it.
+ */
+function stripSelectionLayer(svg: string): string {
+  return svg.replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/g, "").replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, "");
+}

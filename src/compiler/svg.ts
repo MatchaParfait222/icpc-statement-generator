@@ -34,8 +34,10 @@ export function layoutSvg(svgText: string): SVGSVGElement | null {
     root.setAttribute("data-pages", String(pages.length));
     root.style.aspectRatio = `${width} / ${total}`;
   }
-  // The embedded script is for typst.ts' interactive viewer; we don't need it.
-  root.querySelectorAll("script").forEach((s) => s.remove());
+  // The embedded script, styles and text layer are for typst.ts' interactive
+  // viewer. Its global CSS (".tsel { position: fixed; width: 100% … }",
+  // "svg { fill: none }") would otherwise leak into the whole page.
+  root.querySelectorAll("script, style, foreignObject").forEach((s) => s.remove());
   return root;
 }
 
