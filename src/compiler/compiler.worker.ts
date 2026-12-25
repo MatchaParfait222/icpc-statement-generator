@@ -26,6 +26,25 @@ import type { WorkerRequest, WorkerResponse, CompileJob, Diagnostic } from "./pr
 
 import { fontFiles } from "./fonts.ts";
 
+// Track the WebAssembly memories of this worker (compiler, renderer). They
+// only ever grow (Typst's incremental-compilation caches keep growing while
+// editing), and the compiler module is a singleton per worker, so the page
+// replaces the whole worker once they get large (see client.ts).
+const memories: WebAssembly.Memory[] = [];
+const track = <T,>(r: T): T => {
+  const inst = ((r as { instance?: WebAssembly.Instance }).instance ?? r) as WebAssembly.Instance;
+  for (const v of Object.values(inst?.exports ?? {})) if (v instanceof WebAssembly.Memory) memories.push(v);
+  return r;
+};
+{
+  const wa = WebAssembly as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  for (const name of ["instantiate", "instantiateStreaming"]) {
+    const orig = wa[name];
+    if (typeof orig === "function") wa[name] = (...a: unknown[]) => orig.apply(WebAssembly, a).then(track);
+  }
+}
+const wasmMB = () => Math.round(memories.reduce((n, m) => n + m.buffer.byteLength, 0) / 2 ** 20);
+
 /** Packages are served from our own site instead of packages.typst.org. */
 class LocalPackageRegistry extends FetchPackageRegistry {
   constructor(
@@ -47,7 +66,7 @@ const fontCache = new Map<string, Uint8Array>();
 let mapped = new Set<string>();
 
 const post = (msg: WorkerResponse, transfer: Transferable[] = []) =>
-  (self as unknown as Worker).postMessage(msg, transfer);
+  (self as unknown as Worker).postMessage(msg.type === "result" ? { ...msg, memMB: wasmMB() } : msg, transfer);
 
 async function fetchFont(name: string): Promise<Uint8Array> {
   const hit = fontCache.get(name);
@@ -169,7 +188,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     base = msg.base;
     queue = queue.then(async () => {
       try {
-        await ensureCompiler([]);
+        await ensureCompiler(msg.groups ?? []);
         await ensureRenderer();
         post({ type: "ready" });
       } catch (e) {

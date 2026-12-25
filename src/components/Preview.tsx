@@ -3,7 +3,7 @@ import type { ContestDoc } from "../types.ts";
 import { getCompiler, type CompileOutcome } from "../compiler/client.ts";
 import type { BuildScope } from "../build.ts";
 import type { Diagnostic } from "../compiler/protocol.ts";
-import { layoutSvg } from "../compiler/svg.ts";
+import { pageElement, splitSvg, type SplitSvg } from "../compiler/svg.ts";
 
 interface Props {
   doc: ContestDoc;
@@ -14,6 +14,8 @@ interface Props {
 export type PreviewMode = "auto" | "all" | "current";
 /** In "auto" mode, problem sets larger than this preview one problem at a time. */
 const AUTO_LIMIT = 8;
+/** Up to this many pages are all kept in the DOM; beyond, only those near the viewport. */
+const LAZY_PAGES = 8;
 
 function previewScope(doc: ContestDoc, mode: PreviewMode, focus: number | null): BuildScope | null {
   const partial = mode === "current" || (mode === "auto" && doc.problems.length > AUTO_LIMIT);
@@ -37,6 +39,55 @@ export default function Preview({ doc, focus }: Props) {
   const scopeKey = JSON.stringify(scope);
   const latest = useRef({ doc, scope, scopeKey });
   const shownKey = useRef<string | null>(null);
+  const observer = useRef<IntersectionObserver | null>(null);
+  const mounted = useRef(new Set<number>());
+
+  useEffect(() => () => observer.current?.disconnect(), []);
+
+  /** Puts the pages in the DOM; with many pages only those near the viewport. */
+  const show = (split: SplitSvg) => {
+    const h = host.current;
+    if (!h) return;
+    observer.current?.disconnect();
+    const before = mounted.current;
+    mounted.current = new Set();
+    const shells = split.pages.map((pg, i) => {
+      const d = document.createElement("div");
+      d.className = "preview-page";
+      d.style.aspectRatio = `${pg.width} / ${pg.height}`;
+      d.dataset.index = String(i);
+      return d;
+    });
+    const mount = (i: number) => {
+      if (mounted.current.has(i)) return;
+      const el = pageElement(split.pages[i].html);
+      if (el) shells[i].replaceChildren(el);
+      mounted.current.add(i);
+    };
+    const unmount = (i: number) => {
+      shells[i].replaceChildren();
+      mounted.current.delete(i);
+    };
+    h.replaceChildren(split.defs, ...shells);
+    if (shells.length <= LAZY_PAGES) {
+      shells.forEach((_, i) => mount(i));
+      return;
+    }
+    // Mount what was visible before right away (no flicker), the rest on demand.
+    for (const i of before) if (i < shells.length) mount(i);
+    if (!before.size) [0, 1].forEach((i) => i < shells.length && mount(i));
+    observer.current = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const i = Number((e.target as HTMLElement).dataset.index);
+          if (e.isIntersecting) mount(i);
+          else unmount(i);
+        }
+      },
+      { root: scroller.current, rootMargin: "1500px 0px" },
+    );
+    shells.forEach((s) => observer.current!.observe(s));
+  };
   const running = useRef(false);
   const dirty = useRef(false);
 
@@ -61,12 +112,13 @@ export default function Preview({ doc, focus }: Props) {
           dirty.current = false;
           const job = latest.current;
           const out = await c.compile(job.doc, "svg", job.scope ?? {});
-          setResult(out);
+          // Keep the (possibly many MB) SVG text out of React state.
+          setResult({ ...out, svg: undefined });
           if (out.ok && out.svg && host.current) {
-            const svg = layoutSvg(out.svg);
-            if (svg) {
-              host.current.replaceChildren(svg);
-              setPages(Number(svg.getAttribute("data-pages")) || 0);
+            const split = splitSvg(out.svg);
+            if (split) {
+              show(split);
+              setPages(split.pages.length);
               // Jump to the top when switching to another problem.
               if (shownKey.current !== job.scopeKey && scroller.current) scroller.current.scrollTop = 0;
               shownKey.current = job.scopeKey;

@@ -16,7 +16,7 @@ export interface Diagnostic {
 }
 
 export type WorkerRequest =
-  | { type: "init"; base: string }
+  | { type: "init"; base: string; /** font groups to load right away */ groups?: string[] }
   | { type: "compile"; job: CompileJob };
 
 export type WorkerResponse =
@@ -30,4 +30,6 @@ export type WorkerResponse =
       diagnostics: Diagnostic[];
       svg?: string;
       pdf?: Uint8Array;
+      /** WebAssembly memory of the worker after this job, in MB. */
+      memMB?: number;
     };

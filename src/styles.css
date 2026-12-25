@@ -585,12 +585,23 @@ button.linklike {
   margin: 0 auto;
   min-width: 200px;
 }
-.preview-pages > svg {
+.preview-page {
+  background: #fff;
+  box-shadow: 0 0 0 1px #c3c8d4;
+  margin-bottom: 14px;
+}
+.preview-page > svg {
   fill: none; /* what typst.ts' own CSS sets; elements carry explicit fills */
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   overflow: visible;
+}
+.preview-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 .preview-pages .pseudo-link {
   fill: transparent;

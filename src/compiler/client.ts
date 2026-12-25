@@ -61,44 +61,85 @@ function filterDiagnostics(raw: Diagnostic[]): Diagnostic[] {
   });
 }
 
+/**
+ * Typst's caches grow with every compilation and WebAssembly memory never
+ * shrinks, so after long editing sessions the worker can hold a lot of
+ * memory. Once it has grown this much beyond what the document needed at
+ * first, the worker is replaced (between jobs); a fresh one starts in ~1-2 s
+ * with fonts from the browser cache.
+ */
+const RECYCLE_GROWTH_MB = 192;
+const RECYCLE_MIN_MB = 256;
+
 export class CompilerClient {
-  private worker: Worker;
+  private worker!: Worker;
   private seq = 0;
   private pending = new Map<number, (r: Extract<WorkerResponse, { type: "result" }>) => void>();
   private listeners = new Set<Listener>();
-  ready: Promise<void>;
+  /** Font groups the current worker has loaded (preloaded again after a restart). */
+  private groups = new Set<string>();
+  /** Worker memory after its first job, and whether a restart is due. */
+  private baselineMB = 0;
+  private recycleDue = false;
+  private restarting = false;
+  ready!: Promise<void>;
   status = "正在加载 Typst 编译器…";
 
   constructor() {
-    this.worker = new Worker(new URL("./compiler.worker.ts", import.meta.url), { type: "module" });
+    this.spawn();
+  }
+
+  private spawn() {
+    const worker = new Worker(new URL("./compiler.worker.ts", import.meta.url), { type: "module" });
+    this.worker = worker;
+    this.baselineMB = 0;
+    this.recycleDue = false;
     let resolveReady!: () => void;
     let rejectReady!: (e: Error) => void;
     this.ready = new Promise((res, rej) => {
       resolveReady = res;
       rejectReady = rej;
     });
-    this.worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+    this.ready.catch(() => {});
+    worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
       const m = ev.data;
       if (m.type === "ready") {
+        this.restarting = false;
         this.setStatus("");
         resolveReady();
-      } else if (m.type === "status") this.setStatus(m.status);
-      else if (m.type === "fatal") {
+      } else if (m.type === "status") {
+        if (!this.restarting) this.setStatus(m.status);
+      } else if (m.type === "fatal") {
         this.setStatus("编译器加载失败：" + m.message);
         rejectReady(new Error(m.message));
       } else if (m.type === "result") {
         this.setStatus("");
         const cb = this.pending.get(m.id);
         this.pending.delete(m.id);
+        if (m.memMB) {
+          if (!this.baselineMB) this.baselineMB = m.memMB;
+          else if (m.memMB > RECYCLE_MIN_MB && m.memMB - this.baselineMB > RECYCLE_GROWTH_MB) this.recycleDue = true;
+        }
         cb?.(m);
+        // Restart only between jobs, after the result has been handed over.
+        if (this.recycleDue && this.pending.size === 0) queueMicrotask(() => this.recycle());
       }
     };
-    this.worker.onerror = (e) => {
+    worker.onerror = (e) => {
       this.setStatus("编译器出错：" + e.message);
       rejectReady(new Error(e.message));
     };
     const base = new URL(import.meta.env.BASE_URL, document.baseURI).href;
-    this.worker.postMessage({ type: "init", base });
+    worker.postMessage({ type: "init", base, groups: [...this.groups] });
+  }
+
+  /** Replaces the worker to give its memory back to the browser. */
+  private recycle() {
+    if (!this.recycleDue || this.pending.size > 0) return;
+    this.restarting = true;
+    this.setStatus("正在重启编译器以释放内存…");
+    this.worker.terminate();
+    this.spawn();
   }
 
   onStatus(fn: Listener): () => void {
@@ -113,7 +154,9 @@ export class CompilerClient {
 
   async compile(doc: ContestDoc, format: "svg" | "pdf", scope: BuildScope = {}): Promise<CompileOutcome> {
     const t0 = performance.now();
+    await this.ready;
     const { built, binaries } = prepare(doc, scope);
+    for (const g of built.fontGroups) this.groups.add(g);
     const job: CompileJob = {
       id: ++this.seq,
       format,
