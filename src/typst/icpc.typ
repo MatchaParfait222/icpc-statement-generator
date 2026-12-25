@@ -203,7 +203,7 @@
 
 #let modern-problem(p, c, lb) = {
   let lines = limit-lines(p, c, lb)
-  block(below: 1.1em, width: 100%, grid(
+  block(below: 1.7em, width: 100%, grid(
     columns: (1fr, auto),
     column-gutter: 1em,
     align: (left + bottom, right + bottom),
@@ -220,10 +220,10 @@
 }
 
 #let classic-problem(p, c, lb) = {
-  block(below: 0.9em, text(size: 1.45em, weight: "bold")[#lb.problem #p.letter. #p.title])
+  block(below: 1.1em, text(size: 1.45em, weight: "bold")[#lb.problem #p.letter. #p.title])
   let lines = limit-lines(p, c, lb)
   if lines.len() > 0 {
-    block(below: 1.1em, grid(
+    block(below: 1.5em, grid(
       columns: 2,
       column-gutter: 1.2em,
       row-gutter: 0.55em,
