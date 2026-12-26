@@ -22,6 +22,27 @@ export interface BuildOutput {
 
 const HEADER = '#import "/template/md.typ": *\n';
 
+const BB_LETTERLIKE: Record<string, number> = { C: 0x2102, H: 0x210d, N: 0x2115, P: 0x2119, Q: 0x211a, R: 0x211d, Z: 0x2124 };
+const bbChar = (ch: string): string => {
+  const c = ch.charCodeAt(0);
+  if (BB_LETTERLIKE[ch]) return String.fromCodePoint(BB_LETTERLIKE[ch]);
+  if (c >= 65 && c <= 90) return String.fromCodePoint(0x1d538 + c - 65);
+  if (c >= 97 && c <= 122) return String.fromCodePoint(0x1d552 + c - 97);
+  if (c >= 48 && c <= 57) return String.fromCodePoint(0x1d7d8 + c - 48);
+  return ch;
+};
+
+/** Plain-text fields (problem letter, title): `\mathbb{R}`, `\Bbb Z`, `$\mathbb{N}$` -> ℝ ℤ ℕ. */
+export function blackboardToUnicode(t: string): string {
+  return t.replace(
+    /(\$?)\\(?:mathbb|Bbb)\s*(?:\{([A-Za-z0-9 ]*)\}|([A-Za-z0-9]))(\$?)/g,
+    (_, a: string, braced: string | undefined, single: string | undefined, b: string) => {
+      const conv = [...(braced ?? single ?? "")].filter((ch) => ch !== " ").map(bbChar).join("");
+      return (a && b ? "" : a) + conv + (a && b ? "" : b);
+    },
+  );
+}
+
 const CJK_RE = /[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
 
 export function imagePath(name: string): string {
@@ -105,14 +126,15 @@ export function buildContest(doc: ContestDoc, scope: BuildScope = {}): BuildOutp
   };
 
   const shortLimits = s.layout.titleLayout === "inline";
+  const text = (t: string) => blackboardToUnicode(t);
   const problems = doc.problems.map((p: Problem, i: number) => {
-    const letter = p.letter.trim() || problemLetter(i);
-    if (scope.only && !scope.only.includes(i)) return { letter, title: p.title, skip: true };
+    const letter = text(p.letter.trim()) || problemLetter(i);
+    if (scope.only && !scope.only.includes(i)) return { letter, title: text(p.title), skip: true };
     const where = `题目 ${letter}`;
     const dir = `/p/${i}`;
     return {
       letter,
-      title: p.title,
+      title: text(p.title),
       timeLimit: formatTime(p.timeLimit, shortLimits, s.lang),
       memoryLimit: formatMemory(p.memoryLimit, s.layout.titleLayout !== "olymp", s.lang),
       inputFile: p.inputFile.trim(),

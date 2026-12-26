@@ -12,7 +12,8 @@
 #let cjk-sans = "ICPC Sans SC"
 #let cjk-kai = "ICPC Kai SC"
 #let cjk-tail(f) = if cjk { (f,) } else { () }
-// Blackboard bold (\mathbb) in the AMS msbm shape, taken from New Computer
+// Blackboard bold (\mathbb, and ℝ ℤ … typed in text such as problem letters)
+// in the AMS msbm shape, taken from New Computer
 // Modern Math; Latin Modern Math and Termes Math draw a thin, open outline.
 #let bb-font = (
   name: "ICPC Math BB",
@@ -23,15 +24,15 @@
 // metric clones of Times, Helvetica and Courier (as with \usepackage{times}).
 #let font-sets = (
   lm: (
-    serif: ("Latin Modern Roman",) + cjk-tail(cjk-serif),
-    sans: ("Latin Modern Sans",) + cjk-tail(cjk-sans),
-    mono: ("Latin Modern Mono",) + cjk-tail(cjk-sans),
+    serif: (bb-font, "Latin Modern Roman",) + cjk-tail(cjk-serif),
+    sans: (bb-font, "Latin Modern Sans",) + cjk-tail(cjk-sans),
+    mono: (bb-font, "Latin Modern Mono",) + cjk-tail(cjk-sans),
     math: (bb-font, "Latin Modern Math"),
   ),
   times: (
-    serif: ("TeX Gyre Termes",) + cjk-tail(cjk-serif),
-    sans: ("TeX Gyre Heros",) + cjk-tail(cjk-sans),
-    mono: ("TeX Gyre Cursor",) + cjk-tail(cjk-sans),
+    serif: (bb-font, "TeX Gyre Termes",) + cjk-tail(cjk-serif),
+    sans: (bb-font, "TeX Gyre Heros",) + cjk-tail(cjk-sans),
+    mono: (bb-font, "TeX Gyre Cursor",) + cjk-tail(cjk-sans),
     math: (bb-font, "TeX Gyre Termes Math"),
   ),
 )
