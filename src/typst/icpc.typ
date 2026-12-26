@@ -13,8 +13,9 @@
 #let cjk-kai = "ICPC Kai SC"
 #let cjk-tail(f) = if cjk { (f,) } else { () }
 // Blackboard bold (\mathbb, and ℝ ℤ … typed in text such as problem letters)
-// in the AMS msbm shape, taken from New Computer
-// Modern Math; Latin Modern Math and Termes Math draw a thin, open outline.
+// from Fira Math (digits from STIX Two Math): a sans
+// double-struck that holds up next to bold headings; Latin Modern Math draws a
+// thin, open outline.
 #let bb-font = (
   name: "ICPC Math BB",
   covers: regex("[\u{1D538}-\u{1D56B}\u{1D7D8}-\u{1D7E1}\u{2102}\u{210D}\u{2115}\u{2119}\u{211A}\u{211D}\u{2124}\u{213C}-\u{2140}\u{2145}-\u{2149}]"),

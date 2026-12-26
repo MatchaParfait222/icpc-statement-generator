@@ -79,7 +79,7 @@ src/
   compiler/             Web Worker 里的 typst.ts 编译器、SVG 预览处理
   components/           React 界面
 public/
-  fonts/                Latin Modern 字体；gyre/ 为 TeX Gyre Termes / Heros / Cursor（Times 系）；ncm/ 为 \mathbb 用的黑板粗体；cjk/ 为裁剪到 GB2312 字符集并改名的中文字体（见 cjk/README.md）
+  fonts/                Latin Modern 字体；gyre/ 为 TeX Gyre Termes / Heros / Cursor（Times 系）；bb/ 为黑板粗体 ℝ ℤ ℕ（取自 Fira Math / STIX Two Math）；cjk/ 为裁剪到 GB2312 字符集并改名的中文字体（见 cjk/README.md）
   typst-packages/       自托管的 Typst 包（mitex），不依赖 packages.typst.org
 scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 ```
@@ -88,7 +88,8 @@ scripts/compile-example.ts  Node 端编译脚本（CI 冒烟测试）
 
 代码使用 MIT 许可。附带的第三方资源：
 
-- Latin Modern、TeX Gyre 字体、ICPC Math BB（New Computer Modern Math 黑板粗体子集）：GUST Font License
+- Latin Modern、TeX Gyre 字体：GUST Font License
+- ICPC Math BB（Fira Math 与 STIX Two Math 的黑板粗体子集，已改名）：SIL Open Font License 1.1，见 `public/fonts/bb/README.md`
 - pdf.js（Mozilla）：Apache License 2.0
 - 中文字体子集 ICPC Serif SC / ICPC Sans SC / ICPC Kai SC：分别裁剪自思源宋体、思源黑体（Adobe）和霞鹜文楷（LXGW），按 SIL Open Font License 1.1 的要求改了字体名，详见 `public/fonts/cjk/README.md`
 - MiTeX：Apache-2.0
