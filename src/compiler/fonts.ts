@@ -12,6 +12,7 @@ export const FONT_GROUPS: Record<string, string[]> = {
     "lmmono10-regular.otf",
     "lmmono10-italic.otf",
     "latinmodern-math.otf",
+    "ncm/ICPCMathBB-Regular.otf",
   ],
   // TeX Gyre Termes / Heros / Cursor: Times / Helvetica / Courier clones.
   times: [

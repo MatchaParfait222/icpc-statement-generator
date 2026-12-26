@@ -113,9 +113,59 @@ export function unicodeScriptsToTex(tex: string): string {
     .replace(SUP_RE, (r) => "^{" + [...r].map((c) => SUP[c]).join("") + "}");
 }
 
+const CASES_ENVS = new Set(["cases", "rcases", "dcases", "drcases", "cases*", "dcases*"]);
+const GRID_ENVS = new Set([...CASES_ENVS, "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "array"]);
+
+/**
+ * LaTeX `cases` puts a \quad between the value and the condition; Typst's
+ * `cases` aligns at `&` with no gap, and MiTeX's `array` leaves only half of
+ * LaTeX's 2\arraycolsep between columns. Inline, Typst also sets matrix/cases cells
+ * in script size, while LaTeX keeps them at text size: wrap such environments
+ * in `{\displaystyle ...}` (cells are one style smaller than their context).
+ */
+export function fixGrids(tex: string, inline: boolean): string {
+  const re = /\\begin\s*\{([a-zA-Z*]+)\}|\\end\s*\{([a-zA-Z*]+)\}|\\[a-zA-Z]+|\\.|[{}&]/g;
+  const stack: { env: string; depth: number; wrapped: boolean }[] = [];
+  let depth = 0;
+  let out = "";
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(tex))) {
+    const [tok, begin, end] = m;
+    let rep: string | null = null;
+    if (begin) {
+      const env = CASES_ENVS.has(begin) ? begin.replace(/^d|\*$/g, "") : begin;
+      const wrapped = inline && GRID_ENVS.has(begin) && !stack.some((f) => GRID_ENVS.has(f.env));
+      stack.push({ env: begin, depth, wrapped });
+      rep = (wrapped ? "{\\displaystyle " : "") + `\\begin{${env}}`;
+    } else if (end) {
+      const k = stack.map((f) => f.env).lastIndexOf(end);
+      if (k >= 0) {
+        const f = stack[k];
+        stack.length = k;
+        const env = CASES_ENVS.has(end) ? end.replace(/^d|\*$/g, "") : end;
+        rep = `\\end{${env}}` + (f.wrapped ? "}" : "");
+      }
+    } else if (tok === "{") depth++;
+    else if (tok === "}") depth--;
+    else if (tok === "&") {
+      const f = stack[stack.length - 1];
+      if (f && f.depth === depth) {
+        if (CASES_ENVS.has(f.env)) rep = "&\\quad ";
+        else if (f.env === "array") rep = "&\\enspace ";
+      }
+    }
+    if (rep !== null) {
+      out += tex.slice(last, m.index) + rep;
+      last = m.index + tok.length;
+    }
+  }
+  return out + tex.slice(last);
+}
+
 /** Preprocess LaTeX before handing it to MiTeX. */
-function tex(s: string): string {
-  return fixAbsBars(unicodeScriptsToTex(s));
+function tex(s: string, inline = false): string {
+  return fixGrids(fixAbsBars(unicodeScriptsToTex(s)), inline);
 }
 
 interface Ctx {
@@ -194,7 +244,10 @@ function inline(node: PhrasingContent, ctx: Ctx): string {
     case "inlineCode":
       return `#md-code(${typstString(node.value)});`;
     case "inlineMath":
-      return `#mi(${typstString(tex(node.value))});`;
+      // `$$...$$` on one line is display math (as on Luogu / with KaTeX), not
+      // inline math as remark-math has it.
+      if (sourceOf(node, ctx).startsWith("$$")) return `#mitex(${typstString(tex(node.value))});`;
+      return `#mi(${typstString(tex(node.value, true))});`;
     case "break":
       return "#linebreak();";
     case "link":

@@ -223,7 +223,7 @@ export default function App() {
       await Promise.all(
         fontList.map(async (f) => {
           const r = await fetch(base + "fonts/" + f);
-          if (r.ok) files["fonts/" + f.replace(/^(cjk|gyre)\//, "")] = new Uint8Array(await r.arrayBuffer());
+          if (r.ok) files["fonts/" + f.replace(/^(cjk|gyre|ncm)\//, "")] = new Uint8Array(await r.arrayBuffer());
         }),
       );
       files["README.txt"] =

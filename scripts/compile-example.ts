@@ -51,7 +51,7 @@ for (const name of built.images) {
 
 const compiler = NodeCompiler.create({
   workspace: ws,
-  fontArgs: [{ fontPaths: [join(root, "public/fonts"), join(root, "public/fonts/cjk"), join(root, "public/fonts/gyre")] }],
+  fontArgs: [{ fontPaths: [join(root, "public/fonts"), join(root, "public/fonts/cjk"), join(root, "public/fonts/gyre"), join(root, "public/fonts/ncm")] }],
 });
 const res = compiler.compile({ mainFilePath: join(ws, "template/main.typ") });
 const diag = res.takeDiagnostics();

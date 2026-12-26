@@ -12,6 +12,13 @@
 #let cjk-sans = "ICPC Sans SC"
 #let cjk-kai = "ICPC Kai SC"
 #let cjk-tail(f) = if cjk { (f,) } else { () }
+// Blackboard bold (\mathbb) in the AMS msbm shape, taken from New Computer
+// Modern Math; Latin Modern Math and Termes Math draw a thin, open outline.
+#let bb-font = (
+  name: "ICPC Math BB",
+  covers: regex("[\u{1D538}-\u{1D56B}\u{1D7D8}-\u{1D7E1}\u{2102}\u{210D}\u{2115}\u{2119}\u{211A}\u{211D}\u{2124}\u{213C}-\u{2140}\u{2145}-\u{2149}]"),
+)
+
 // "lm": Latin Modern (TeX look). "times": TeX Gyre Termes / Heros / Cursor,
 // metric clones of Times, Helvetica and Courier (as with \usepackage{times}).
 #let font-sets = (
@@ -19,13 +26,13 @@
     serif: ("Latin Modern Roman",) + cjk-tail(cjk-serif),
     sans: ("Latin Modern Sans",) + cjk-tail(cjk-sans),
     mono: ("Latin Modern Mono",) + cjk-tail(cjk-sans),
-    math: ("Latin Modern Math",),
+    math: (bb-font, "Latin Modern Math"),
   ),
   times: (
     serif: ("TeX Gyre Termes",) + cjk-tail(cjk-serif),
     sans: ("TeX Gyre Heros",) + cjk-tail(cjk-sans),
     mono: ("TeX Gyre Cursor",) + cjk-tail(cjk-sans),
-    math: ("TeX Gyre Termes Math",),
+    math: (bb-font, "TeX Gyre Termes Math"),
   ),
 )
 
@@ -439,12 +446,18 @@
     sticky: true,
     text(font: hf, size: L.sectionSize * 1pt, weight: "bold", it.body),
   )
+  // Markdown `#` is rare, so `##` gets the size of a section heading and `###`
+  // still stands out from bold body text.
+  let md-h2 = calc.max(L.sectionSize, c.fontSize * 1.2) * 1pt
   show heading: it => if it.level >= 3 {
+    let size = if it.level == 3 { md-h2 * 1.2 } else if it.level == 4 { md-h2 } else if it.level == 5 {
+      c.fontSize * 1.1pt
+    } else { c.fontSize * 1pt }
     block(
-      above: 1.1em,
-      below: 0.55em,
+      above: if it.level <= 4 { 1.25em } else { 1.1em },
+      below: if it.level <= 4 { 0.6em } else { 0.55em },
       sticky: true,
-      text(font: hf, size: if it.level == 3 { 1.1em } else { 1em }, weight: "bold", it.body),
+      text(font: hf, size: size, weight: "bold", it.body),
     )
   } else { it }
 
